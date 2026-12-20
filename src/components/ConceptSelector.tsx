@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, Moon, Sun } from 'lucide-react';
+import { MODEL_EQUATION_SUITES } from '../data/equationsSpec';
 import { NEE_MODELS } from '../data/neeModels';
 import { ModelId } from '../types/models';
+import { EquationBlock } from './MathTex';
 
 interface ConceptSelectorProps {
   activeModel: ModelId;
@@ -101,25 +103,34 @@ export function ConceptSelector({
         </div>
 
         {archOpen && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4 mt-4 border-t border-[var(--border-subtle)] text-sm items-stretch">
-            <div className="lg:col-span-5 flex flex-col justify-between">
-              <p className="text-[var(--ink-secondary)] leading-relaxed">{current.coreNovelty}</p>
-              <p className="text-xs text-[var(--ink-muted)] mt-2">{current.mechanismTag}</p>
+          <div className="space-y-4 pt-4 mt-4 border-t border-[var(--border-subtle)] text-sm">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <div className="lg:col-span-5 flex flex-col justify-between">
+                <p className="text-[var(--ink-secondary)] leading-relaxed">{current.coreNovelty}</p>
+                <p className="text-xs text-[var(--ink-muted)] mt-2">{current.mechanismTag}</p>
+              </div>
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t lg:border-t-0 lg:border-l border-[var(--border-subtle)] pt-4 lg:pt-0 lg:pl-6">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--ink-primary)]">Python · Mechanistic</p>
+                  <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">{current.polyglotRoles.python}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-[var(--ink-primary)]">Stata · Causal Panel</p>
+                  <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">{current.polyglotRoles.stata}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-[var(--ink-primary)]">R · Phylo Synthesis</p>
+                  <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">{current.polyglotRoles.r}</p>
+                </div>
+              </div>
             </div>
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t lg:border-t-0 lg:border-l border-[var(--border-subtle)] pt-4 lg:pt-0 lg:pl-6">
-              <div>
-                <p className="text-xs font-semibold text-[var(--ink-primary)]">Python · Mechanistic</p>
-                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">{current.polyglotRoles.python}</p>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-[var(--ink-primary)]">Stata · Causal Panel</p>
-                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">{current.polyglotRoles.stata}</p>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-[var(--ink-primary)]">R · Phylo Synthesis</p>
-                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">{current.polyglotRoles.r}</p>
-              </div>
-            </div>
+            <EquationBlock
+              number={MODEL_EQUATION_SUITES[activeModel].equations[0].number}
+              title={`Governing Equation · ${MODEL_EQUATION_SUITES[activeModel].equations[0].title}`}
+              tex={MODEL_EQUATION_SUITES[activeModel].equations[0].tex}
+              surface="theme"
+              compact
+            />
           </div>
         )}
       </div>

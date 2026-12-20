@@ -8,6 +8,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { EET_AR_OPEN_DATASETS } from '../data/eetArScripts';
+import { getCausalEstimatingEquation, PHYLO_EQUATION_SPECS } from '../data/equationsSpec';
 import { NEE_MODELS } from '../data/neeModels';
 import { CMIP6_TRIAGE_BIOMES, CmipTriageBiome } from '../data/reproducibilityExtras';
 import {
@@ -31,6 +32,7 @@ import {
 } from '../utils/figureExport';
 import { BiomeTriageExplorer } from './BiomeTriageExplorer';
 import { EditorialFigureFrame } from './EditorialFigureFrame';
+import { EquationBlock, MathTex } from './MathTex';
 
 interface CausalPanelViewProps {
   modelId: ModelId;
@@ -497,6 +499,22 @@ export function CausalPanelView({
           </div>
         </div>
 
+        {/* Publication-Grade Typeset Causal Estimating Equation */}
+        <div className="mb-4">
+          {(() => {
+            const causalEq = getCausalEstimatingEquation(modelId, estimator);
+            return (
+              <EquationBlock
+                number={causalEq.number}
+                title={causalEq.title}
+                tex={causalEq.tex}
+                surface="paper"
+                compact
+              />
+            );
+          })()}
+        </div>
+
         {/* Interactive Estimator, SE & Falsification Controls */}
         <div className="pb-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-[#e2e8f0]">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -829,18 +847,22 @@ export function CausalPanelView({
           methodNote={`Pagel's λ = ${spec.phyloDiagnostics.pagelsLambda.toFixed(2)} · ΔWAIC = ${spec.phyloDiagnostics.waicDelta.toFixed(1)}`}
         >
           <div className="space-y-4">
-            <p className="text-[11px] font-mono text-[#0f172a] bg-[#f9f8f4] border border-[#d6d3cb] rounded px-3 py-2 overflow-x-auto">
-              {spec.phyloDiagnostics.modelFormula}
-            </p>
+            <EquationBlock
+              number={PHYLO_EQUATION_SPECS[modelId].number}
+              title={PHYLO_EQUATION_SPECS[modelId].title}
+              tex={PHYLO_EQUATION_SPECS[modelId].tex}
+              surface="paper"
+              compact
+            />
 
             <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-mono tabular-nums text-[#475569] pb-2.5 border-b border-[#e2e8f0]">
               <span>
-                Pagel&apos;s λ ={' '}
+                Pagel&apos;s <MathTex tex="\lambda" className="text-[#0f172a]" /> ={' '}
                 <strong className="text-[#0f172a]">{spec.phyloDiagnostics.pagelsLambda.toFixed(2)}</strong>{' '}
                 [{spec.phyloDiagnostics.lambdaCi[0].toFixed(2)}, {spec.phyloDiagnostics.lambdaCi[1].toFixed(2)}]
               </span>
               <span>
-                ΔWAIC vs. non-phylo ={' '}
+                <MathTex tex="\Delta\mathrm{WAIC}" className="text-[#0f172a]" /> vs. non-phylo ={' '}
                 <strong style={{ color: EDITORIAL_PALETTE.teal }}>
                   {spec.phyloDiagnostics.waicDelta.toFixed(1)}
                 </strong>

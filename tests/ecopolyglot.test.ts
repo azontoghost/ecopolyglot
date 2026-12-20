@@ -1,4 +1,11 @@
+import katex from 'katex';
 import { describe, expect, it } from 'vitest';
+import {
+  getCausalEstimatingEquation,
+  MODEL_EQUATION_SUITES,
+  PARAM_TEX_SYMBOLS,
+  PHYLO_EQUATION_SPECS,
+} from '../src/data/equationsSpec';
 import { computeSchemaFingerprint, generatePolyglotBundle, NEE_MODELS } from '../src/data/neeModels';
 import { WORKBENCH_CITATION } from '../src/data/reproducibilityExtras';
 import { computeHysteresisSweep } from '../src/engine/eetArOdeCore';
@@ -263,5 +270,53 @@ describe('EcoPolyglot Scientific & Reproducibility Suite', () => {
     expect(WORKBENCH_CITATION).toBe(
       'Sarkodie, S. A. (2026). EcoPolyglot: Cross-Scale Eco-Evolutionary Modeling Workbench (Version v1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25459318'
     );
+  });
+
+  it('compiles all workbench LaTeX equations and parameter symbols strictly via KaTeX without errors', () => {
+    const models: ModelId[] = ['eet-ar', 'telecoupling', 'non-eq-bef'];
+    const estimators = ['lp_did', 'reghdfe', 'did_multiplegt_dyn'] as const;
+
+    for (const id of models) {
+      const suite = MODEL_EQUATION_SUITES[id];
+      expect(suite.equations.length).toBeGreaterThanOrEqual(3);
+      for (const eq of suite.equations) {
+        const html = katex.renderToString(eq.tex, {
+          displayMode: true,
+          throwOnError: true,
+          strict: false,
+          trust: false,
+        });
+        expect(html).toContain('katex');
+      }
+
+      for (const est of estimators) {
+        const causalEq = getCausalEstimatingEquation(id, est);
+        const html = katex.renderToString(causalEq.tex, {
+          displayMode: true,
+          throwOnError: true,
+          strict: false,
+          trust: false,
+        });
+        expect(html).toContain('katex');
+      }
+
+      const phyloHtml = katex.renderToString(PHYLO_EQUATION_SPECS[id].tex, {
+        displayMode: true,
+        throwOnError: true,
+        strict: false,
+        trust: false,
+      });
+      expect(phyloHtml).toContain('katex');
+    }
+
+    for (const tex of Object.values(PARAM_TEX_SYMBOLS)) {
+      const html = katex.renderToString(tex, {
+        displayMode: false,
+        throwOnError: true,
+        strict: false,
+        trust: false,
+      });
+      expect(html).toContain('katex');
+    }
   });
 });

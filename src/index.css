@@ -72,6 +72,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Publication-grade KaTeX math typesetting in Charcoal Dark & Editorial Cream */
+.katex {
+  font-size: 1.04em;
+  color: inherit;
+}
+
+.katex-display {
+  margin: 0.25rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2rem 0.1rem;
+}
+
+.katex-display > .katex {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.eq-card-theme {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
+}
+
+.eq-card-paper {
+  background-color: #f9f8f4;
+  border: 1px solid #d6d3cb;
+  color: #0f172a;
+}
+
 /* Custom precision range slider */
 input[type="range"].sci-slider {
   -webkit-appearance: none;

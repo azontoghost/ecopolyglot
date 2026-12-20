@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
+import { MODEL_EQUATION_SUITES } from '../../data/equationsSpec';
 import { NEE_MODELS } from '../../data/neeModels';
 import { WORKBENCH_CITATION } from '../../data/reproducibilityExtras';
 import {
@@ -9,6 +10,7 @@ import {
   StochasticEnsembleSummary,
   TelecouplingResult,
 } from '../../types/models';
+import { EquationBlock } from '../MathTex';
 
 interface MethodsCaptionPanelProps {
   modelId: ModelId;
@@ -163,6 +165,20 @@ ${latexRows}
             Export {format === 'latex' ? '.tex' : '.md'}
           </button>
         </div>
+      </div>
+
+      {/* Live Typeset Governing Equations Preview */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+        {MODEL_EQUATION_SUITES[modelId].equations.slice(0, 2).map((eq) => (
+          <EquationBlock
+            key={eq.number}
+            number={eq.number}
+            title={eq.title}
+            tex={eq.tex}
+            surface="theme"
+            compact
+          />
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">

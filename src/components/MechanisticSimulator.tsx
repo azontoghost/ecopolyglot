@@ -20,6 +20,10 @@ import {
   Waves,
   X,
 } from 'lucide-react';
+import {
+  MODEL_EQUATION_SUITES,
+  PARAM_TEX_SYMBOLS,
+} from '../data/equationsSpec';
 import { NEE_MODELS } from '../data/neeModels';
 import { computeAblationTrajectories, HysteresisPoint } from '../engine/eetArOdeCore';
 import {
@@ -36,6 +40,7 @@ import {
   TelecouplingResult,
   WorkspaceTab,
 } from '../types/models';
+import { EquationBlock, MathTex } from './MathTex';
 import { BefCanvas } from './simulator/BefCanvas';
 import { EetArCanvas } from './simulator/EetArCanvas';
 import { GuidedTourBar, REVIEWER_TOUR_STEPS } from './simulator/GuidedTourBar';
@@ -104,71 +109,6 @@ function regimeGlyph(state: string): { symbol: string; toneClass: string } {
   }
   return { symbol: '●', toneClass: 'text-emerald-700 dark:text-emerald-400' };
 }
-
-const MODEL_EQUATIONS: Record<
-  ModelId,
-  {
-    heading: string;
-    solverTag: string;
-    eq1Title: string;
-    eq1Formula: string;
-    eq2Title: string;
-    eq2Formula: string;
-    symbols: { symbol: string; paramKey: string; label: string }[];
-  }
-> = {
-  'eet-ar': {
-    heading: 'Coupled Eco-Evolutionary Meta-Food-Web Equations (Hover or click a symbol to highlight its slider)',
-    solverTag: '9 patches × 4 guilds · RK4 / SciPy RK45',
-    eq1Title: 'Biomass Dynamics (Allee Fold + Trophic Rewiring + Dispersal)',
-    eq1Formula:
-      'dB_ik/dt = B_ik [ r_k(z̄_ik, E_i) − α_k B_ik + Σ F_gain(ω_rew) − M_shock − A_k(B_ik) ] + Σ m C_ip (B_pk − B_ik)',
-    eq2Title: 'Quantitative Genetic Trait Evolution + Gene Flow',
-    eq2Formula:
-      'dz̄_ik/dt = (h²σ²_z) · ∂W_ik/∂z̄_ik + Σ 0.25·m·C_ip·(B_pk / B_ik)·(z̄_pk − z̄_ik)',
-    symbols: [
-      { symbol: 'h²σ²_z', paramKey: 'evoSpeed', label: 'Evolutionary speed' },
-      { symbol: 'C_ip', paramKey: 'connIndex', label: 'Landscape connectivity' },
-      { symbol: 'ρ_sync', paramKey: 'shockSynchrony', label: 'Spatial shock synchrony' },
-      { symbol: 'Δt_dist', paramKey: 'distReturnYrs', label: 'Return interval' },
-      { symbol: 'ω_rew', paramKey: 'rewiringStrength', label: 'Trophic rewiring' },
-    ],
-  },
-  telecoupling: {
-    heading: 'Telecoupled Supply-Chain & Flyway Network ODEs (Hover or click a symbol to highlight its slider)',
-    solverTag: '11-node coupled network · RK4 · Baselga β-diversity',
-    eq1Title: 'Node Ecological Integrity & Cross-Scale Spillover Flux',
-    eq1Formula:
-      'dI_i/dt = r_i I_i(1 − I_i) − D_local(λ_loc) − Σ_j θ_trade · W_ji · S_j(t) · (1 − γ_gov) · Φ_disp(ε_elas)',
-    eq2Title: 'Baselga Species Turnover vs. Nestedness Partitioning',
-    eq2Formula:
-      'β_sim(t) = min(b, c) / (a + min(b, c))  ·  β_nes(t) = β_sor(t) − β_sim(t)',
-    symbols: [
-      { symbol: 'ε_d', paramKey: 'demandElasticity', label: 'Demand elasticity' },
-      { symbol: 'κ_corr', paramKey: 'corridorConnectivity', label: 'Corridor connectivity' },
-      { symbol: 'γ_gov', paramKey: 'governanceBuffer', label: 'Governance buffer' },
-      { symbol: 'φ_mig', paramKey: 'migratorySensitivity', label: 'Migratory sensitivity' },
-      { symbol: 'δ_disp', paramKey: 'displacementShare', label: 'Displacement share' },
-    ],
-  },
-  'non-eq-bef': {
-    heading: 'Non-Equilibrium Thermal-Niche BEF Community ODEs (Hover or click a symbol to highlight its slider)',
-    solverTag: 'Multi-species Lotka–Volterra · RK4 · Richness S = 2–24',
-    eq1Title: 'Thermal-Niche Biomass & Incumbent Priority Competition',
-    eq1Formula:
-      'dB_i/dt = B_i [ r_i exp(−(T(t) − T_opt,i)² / 2σ_T²) − Σ_j α_ij(φ_prio) B_j ] + m_imm · B_pool,i',
-    eq2Title: 'Transient BEF Slope & Thermal Climate Debt',
-    eq2Formula:
-      'b_BEF(t) = d log(P(S, t)) / d log(S)  ·  ΔT_debt(t) = T(t) − Σ_i w_i(t) T_opt,i',
-    symbols: [
-      { symbol: 'v_clim', paramKey: 'climateVelocity', label: 'Climate velocity' },
-      { symbol: 'ΔT_mis', paramKey: 'thermalMismatch', label: 'Thermal mismatch' },
-      { symbol: 'φ_prio', paramKey: 'priorityStrength', label: 'Priority effect strength' },
-      { symbol: 'S_pool', paramKey: 'speciesRichness', label: 'Regional species pool' },
-      { symbol: 'ΔT_ext', paramKey: 'extremeAnomaly', label: 'Extreme thermal anomaly' },
-    ],
-  },
-};
 
 export function MechanisticSimulator({
   modelId,
@@ -735,7 +675,7 @@ export function MechanisticSimulator({
   ];
 
   const visibleDrawerTabs = drawerTabs.filter((t) => !t.hidden);
-  const eqSpec = MODEL_EQUATIONS[modelId];
+  const eqSpec = MODEL_EQUATION_SUITES[modelId];
 
   const toggleWorkspaceDrawer = () => {
     if (drawerTab !== 'none') {
@@ -928,20 +868,21 @@ export function MechanisticSimulator({
             )}
 
             {drawerTab === 'equations' && (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
                   <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{eqSpec.heading}</h3>
                   <span className="text-xs font-mono text-[var(--ink-muted)]">{eqSpec.solverTag}</span>
                 </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 font-mono text-xs text-[var(--ink-primary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] rounded p-3.5 overflow-x-auto">
-                  <div>
-                    <p className="text-[11px] font-sans text-[var(--ink-muted)] mb-1">{eqSpec.eq1Title}</p>
-                    <p>{eqSpec.eq1Formula}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-sans text-[var(--ink-muted)] mb-1">{eqSpec.eq2Title}</p>
-                    <p>{eqSpec.eq2Formula}</p>
-                  </div>
+                <div className="space-y-2.5">
+                  {eqSpec.equations.map((eq) => (
+                    <EquationBlock
+                      key={eq.number}
+                      number={eq.number}
+                      title={eq.title}
+                      tex={eq.tex}
+                      surface="theme"
+                    />
+                  ))}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <span className="text-xs text-[var(--ink-muted)] mr-1">Highlight parameter slider:</span>
@@ -952,13 +893,14 @@ export function MechanisticSimulator({
                       onMouseEnter={() => setHighlightedParam(sym.paramKey)}
                       onMouseLeave={() => setHighlightedParam(null)}
                       onClick={() => setHighlightedParam((prev) => (prev === sym.paramKey ? null : sym.paramKey))}
-                      className={`px-2.5 py-1 text-xs font-mono rounded border transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded border transition-colors cursor-pointer ${
                         highlightedParam === sym.paramKey
                           ? 'bg-[var(--accent-red)] text-white border-[var(--accent-red)]'
                           : 'bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:border-[var(--accent-red)]'
                       }`}
                     >
-                      {sym.symbol} <span className="font-sans text-[11px] opacity-80">· {sym.label}</span>
+                      <MathTex tex={sym.tex} />
+                      <span className="font-sans text-[11px] opacity-80">· {sym.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1100,7 +1042,15 @@ export function MechanisticSimulator({
                   <div className="flex items-baseline justify-between gap-2 mb-1.5">
                     <label htmlFor={`param-${p.key}`} className="text-xs font-medium text-[var(--ink-primary)]">
                       {p.label}{' '}
-                      <span className="font-mono text-[var(--ink-muted)]">({p.symbol})</span>
+                      <span className="text-[var(--ink-muted)]">
+                        (
+                        {PARAM_TEX_SYMBOLS[p.key] ? (
+                          <MathTex tex={PARAM_TEX_SYMBOLS[p.key]} className="text-[11px]" />
+                        ) : (
+                          <span className="font-mono">{p.symbol}</span>
+                        )}
+                        )
+                      </span>
                     </label>
                     {isEditing ? (
                       <form

@@ -1,6 +1,8 @@
+import { PARAM_TEX_SYMBOLS } from '../../data/equationsSpec';
 import { ModelId, SensitivityBarItem } from '../../types/models';
 import { EDITORIAL_PALETTE } from '../../utils/editorialTheme';
 import { EditorialFigureFrame } from '../EditorialFigureFrame';
+import { MathTex } from '../MathTex';
 
 export interface BaselineMetricRow {
   key: string;
@@ -70,7 +72,16 @@ export function SensitivityPanel({
                     <div key={item.key} className="space-y-1">
                       <div className="flex items-baseline justify-between text-xs gap-2">
                         <span className="font-medium text-[#0f172a]">
-                          {item.label} <span className="font-mono text-[#64748b]">({item.symbol})</span>
+                          {item.label}{' '}
+                          <span className="text-[#64748b]">
+                            (
+                            {PARAM_TEX_SYMBOLS[item.key] ? (
+                              <MathTex tex={PARAM_TEX_SYMBOLS[item.key]} className="text-[11px]" />
+                            ) : (
+                              <span className="font-mono">{item.symbol}</span>
+                            )}
+                            )
+                          </span>
                         </span>
                         <span className="font-mono tabular-nums text-[#475569] shrink-0">
                           [{item.lowRatio.toFixed(2)} → {item.highRatio.toFixed(2)}] · Δ={item.swing.toFixed(3)}
