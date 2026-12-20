@@ -1,5 +1,7 @@
 # EcoPolyglot
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25459318.svg)](https://doi.org/10.5281/zenodo.25459318)
+
 Interactive cross-scale eco-evolutionary modeling workbench unifying **Python** (mechanistic ODE integration & empirical harmonization), **Stata** (quasi-experimental panel local projections & LP-DiD), and **R** (phylogenetic & spatial hierarchical synthesis) around a schema-locked **Apache Parquet** data contract.
 
 **Live Interactive Workbench:** https://azontoghost.github.io/ecopolyglot/
@@ -31,5 +33,17 @@ npm run build  # Production Vite bundle
 - **Corresponding Author:** Samuel Asumadu Sarkodie (Independent Researcher)
 - **Email:** `asumadusarkodiesamuel@yahoo.com`
 - **ORCID:** [0000-0001-5035-5983](https://orcid.org/0000-0001-5035-5983)
+- **Zenodo DOI (v1.0.0):** [10.5281/zenodo.25459318](https://doi.org/10.5281/zenodo.25459318) (Concept DOI: [10.5281/zenodo.25459317](https://doi.org/10.5281/zenodo.25459317))
+
+```bibtex
+@software{sarkodie_ecopolyglot_2026,
+  author  = {Sarkodie, Samuel Asumadu},
+  title   = {EcoPolyglot: Cross-Scale Eco-Evolutionary Modeling Workbench},
+  year    = {2026},
+  version = {1.0.0},
+  doi     = {10.5281/zenodo.25459318},
+  url     = {https://doi.org/10.5281/zenodo.25459318}
+}
+```
 
 See `CITATION.cff` and `LICENSE` (MIT).

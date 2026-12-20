@@ -337,8 +337,18 @@ export function ExportBundleModal({
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800">BibTeX Citation (Corresponding Author &amp; ORCID)</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-800">
+                    BibTeX Citation · Zenodo DOI{' '}
+                    <a
+                      href="https://doi.org/10.5281/zenodo.25459318"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-teal-800 underline hover:text-teal-950"
+                    >
+                      10.5281/zenodo.25459318
+                    </a>
+                  </span>
                   <button
                     type="button"
                     onClick={() => handleCopyText('bibtex', bibtex)}

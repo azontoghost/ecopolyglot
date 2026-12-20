@@ -417,10 +417,11 @@ export function generateBibtex(spec: NEEModelSpec, schemaHash: string, shareUrl:
   title   = {EcoPolyglot: ${spec.fullTitle}},
   year    = {2026},
   version = {1.0.0},
+  doi     = {10.5281/zenodo.25459318},
   orcid   = {https://orcid.org/0000-0001-5035-5983},
   email   = {asumadusarkodiesamuel@yahoo.com},
-  note    = {Deterministic Python--Stata--R Apache Parquet Research Workbench (Schema ${schemaHash})},
-  url     = {${shareUrl}}
+  note    = {Deterministic Python--Stata--R Apache Parquet Research Workbench (Schema ${schemaHash}; Concept DOI 10.5281/zenodo.25459317)},
+  url     = {https://doi.org/10.5281/zenodo.25459318}
 }`;
 }
 
