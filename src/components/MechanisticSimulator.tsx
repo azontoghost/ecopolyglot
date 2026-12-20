@@ -2,25 +2,36 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BookOpen,
+  Bookmark,
   Check,
   Compass,
   Download,
+  FileText,
   GitCompare,
   GraduationCap,
   Grid,
+  Layers,
   Pause,
   Play,
   RotateCcw,
   Share2,
+  Sparkles,
   StepForward,
+  Waves,
+  X,
 } from 'lucide-react';
 import { NEE_MODELS } from '../data/neeModels';
 import { computeAblationTrajectories, HysteresisPoint } from '../engine/eetArOdeCore';
+import {
+  computeModelLocalSensitivity,
+  runStochasticEnsemble,
+} from '../engine/stochasticAndSensitivity';
 import {
   BefResult,
   EetArResult,
   ModelId,
   PhaseGridCell,
+  SavedScenario,
   SensitivityBarItem,
   TelecouplingResult,
   WorkspaceTab,
@@ -28,7 +39,9 @@ import {
 import { BefCanvas } from './simulator/BefCanvas';
 import { EetArCanvas } from './simulator/EetArCanvas';
 import { GuidedTourBar, REVIEWER_TOUR_STEPS } from './simulator/GuidedTourBar';
-import { PinnedBaseline, SensitivityPanel } from './simulator/SensitivityPanel';
+import { MethodsCaptionPanel } from './simulator/MethodsCaptionPanel';
+import { ScenarioLibraryPanel } from './simulator/ScenarioLibraryPanel';
+import { BaselineMetricRow, PinnedBaseline, SensitivityPanel } from './simulator/SensitivityPanel';
 import { SweepStudioModal } from './simulator/SweepStudioModal';
 import { TelecouplingCanvas } from './simulator/TelecouplingCanvas';
 import { TippingEwsLab } from './simulator/TippingEwsLab';
@@ -49,6 +62,28 @@ interface MechanisticSimulatorProps {
   befResult: BefResult;
 }
 
+type WorkspaceDrawerTab =
+  | 'none'
+  | 'tipping'
+  | 'sensitivity'
+  | 'equations'
+  | 'scenarios'
+  | 'methods'
+  | 'workshop';
+
+const SCENARIO_STORAGE_KEY = 'ecopolyglot-scenarios-v1';
+
+function loadSavedScenarios(): SavedScenario[] {
+  try {
+    const raw = window.localStorage.getItem(SCENARIO_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function downloadCsv(filename: string, csvContent: string) {
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -62,21 +97,78 @@ function downloadCsv(filename: string, csvContent: string) {
 function regimeGlyph(state: string): { symbol: string; toneClass: string } {
   const low = state.toLowerCase();
   if (low.includes('collapse') || low.includes('cascade') || low.includes('inversion')) {
-    return { symbol: '▲', toneClass: 'text-rose-700' };
+    return { symbol: '▲', toneClass: 'text-[var(--accent-red-ink)]' };
   }
   if (low.includes('hysteresis') || low.includes('lag') || low.includes('displaced')) {
-    return { symbol: '◆', toneClass: 'text-amber-700' };
+    return { symbol: '◆', toneClass: 'text-amber-700 dark:text-amber-400' };
   }
-  return { symbol: '●', toneClass: 'text-teal-700' };
+  return { symbol: '●', toneClass: 'text-emerald-700 dark:text-emerald-400' };
 }
 
-const EQUATION_SYMBOLS: { symbol: string; paramKey: string; label: string }[] = [
-  { symbol: 'h²σ²_z', paramKey: 'evoSpeed', label: 'Evolutionary speed' },
-  { symbol: 'C_ip', paramKey: 'connIndex', label: 'Landscape connectivity' },
-  { symbol: 'ρ_sync', paramKey: 'shockSynchrony', label: 'Spatial shock synchrony' },
-  { symbol: 'Δt_dist', paramKey: 'distReturnYrs', label: 'Return interval' },
-  { symbol: 'ω_rew', paramKey: 'rewiringStrength', label: 'Trophic rewiring' },
-];
+const MODEL_EQUATIONS: Record<
+  ModelId,
+  {
+    heading: string;
+    solverTag: string;
+    eq1Title: string;
+    eq1Formula: string;
+    eq2Title: string;
+    eq2Formula: string;
+    symbols: { symbol: string; paramKey: string; label: string }[];
+  }
+> = {
+  'eet-ar': {
+    heading: 'Coupled Eco-Evolutionary Meta-Food-Web Equations (Hover or click a symbol to highlight its slider)',
+    solverTag: '9 patches × 4 guilds · RK4 / SciPy RK45',
+    eq1Title: 'Biomass Dynamics (Allee Fold + Trophic Rewiring + Dispersal)',
+    eq1Formula:
+      'dB_ik/dt = B_ik [ r_k(z̄_ik, E_i) − α_k B_ik + Σ F_gain(ω_rew) − M_shock − A_k(B_ik) ] + Σ m C_ip (B_pk − B_ik)',
+    eq2Title: 'Quantitative Genetic Trait Evolution + Gene Flow',
+    eq2Formula:
+      'dz̄_ik/dt = (h²σ²_z) · ∂W_ik/∂z̄_ik + Σ 0.25·m·C_ip·(B_pk / B_ik)·(z̄_pk − z̄_ik)',
+    symbols: [
+      { symbol: 'h²σ²_z', paramKey: 'evoSpeed', label: 'Evolutionary speed' },
+      { symbol: 'C_ip', paramKey: 'connIndex', label: 'Landscape connectivity' },
+      { symbol: 'ρ_sync', paramKey: 'shockSynchrony', label: 'Spatial shock synchrony' },
+      { symbol: 'Δt_dist', paramKey: 'distReturnYrs', label: 'Return interval' },
+      { symbol: 'ω_rew', paramKey: 'rewiringStrength', label: 'Trophic rewiring' },
+    ],
+  },
+  telecoupling: {
+    heading: 'Telecoupled Supply-Chain & Flyway Network ODEs (Hover or click a symbol to highlight its slider)',
+    solverTag: '11-node coupled network · RK4 · Baselga β-diversity',
+    eq1Title: 'Node Ecological Integrity & Cross-Scale Spillover Flux',
+    eq1Formula:
+      'dI_i/dt = r_i I_i(1 − I_i) − D_local(λ_loc) − Σ_j θ_trade · W_ji · S_j(t) · (1 − γ_gov) · Φ_disp(ε_elas)',
+    eq2Title: 'Baselga Species Turnover vs. Nestedness Partitioning',
+    eq2Formula:
+      'β_sim(t) = min(b, c) / (a + min(b, c))  ·  β_nes(t) = β_sor(t) − β_sim(t)',
+    symbols: [
+      { symbol: 'ε_d', paramKey: 'demandElasticity', label: 'Demand elasticity' },
+      { symbol: 'κ_corr', paramKey: 'corridorConnectivity', label: 'Corridor connectivity' },
+      { symbol: 'γ_gov', paramKey: 'governanceBuffer', label: 'Governance buffer' },
+      { symbol: 'φ_mig', paramKey: 'migratorySensitivity', label: 'Migratory sensitivity' },
+      { symbol: 'δ_disp', paramKey: 'displacementShare', label: 'Displacement share' },
+    ],
+  },
+  'non-eq-bef': {
+    heading: 'Non-Equilibrium Thermal-Niche BEF Community ODEs (Hover or click a symbol to highlight its slider)',
+    solverTag: 'Multi-species Lotka–Volterra · RK4 · Richness S = 2–24',
+    eq1Title: 'Thermal-Niche Biomass & Incumbent Priority Competition',
+    eq1Formula:
+      'dB_i/dt = B_i [ r_i exp(−(T(t) − T_opt,i)² / 2σ_T²) − Σ_j α_ij(φ_prio) B_j ] + m_imm · B_pool,i',
+    eq2Title: 'Transient BEF Slope & Thermal Climate Debt',
+    eq2Formula:
+      'b_BEF(t) = d log(P(S, t)) / d log(S)  ·  ΔT_debt(t) = T(t) − Σ_i w_i(t) T_opt,i',
+    symbols: [
+      { symbol: 'v_clim', paramKey: 'climateVelocity', label: 'Climate velocity' },
+      { symbol: 'ΔT_mis', paramKey: 'thermalMismatch', label: 'Thermal mismatch' },
+      { symbol: 'φ_prio', paramKey: 'priorityStrength', label: 'Priority effect strength' },
+      { symbol: 'S_pool', paramKey: 'speciesRichness', label: 'Regional species pool' },
+      { symbol: 'ΔT_ext', paramKey: 'extremeAnomaly', label: 'Extreme thermal anomaly' },
+    ],
+  },
+};
 
 export function MechanisticSimulator({
   modelId,
@@ -99,11 +191,13 @@ export function MechanisticSimulator({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [eetLayer, setEetLayer] = useState<'phase' | 'patches' | 'hysteresis'>('phase');
 
-  // Power-user tools
+  // Unified tabbed workspace drawer + Stochastic MC + Saved Scenarios
+  const [drawerTab, setDrawerTab] = useState<WorkspaceDrawerTab>('none');
+  const [stochasticEnabled, setStochasticEnabled] = useState<boolean>(false);
+  const [noiseSigma, setNoiseSigma] = useState<number>(0.18);
+  const [savedScenarios, setSavedScenarios] = useState<SavedScenario[]>(() => loadSavedScenarios());
+
   const [pinnedBaseline, setPinnedBaseline] = useState<PinnedBaseline | null>(null);
-  const [showEquations, setShowEquations] = useState<boolean>(false);
-  const [showChallenges, setShowChallenges] = useState<boolean>(false);
-  const [showSensitivity, setShowSensitivity] = useState<boolean>(false);
   const [showSweepStudio, setShowSweepStudio] = useState<boolean>(false);
   const [tourStepIdx, setTourStepIdx] = useState<number | null>(null);
   const [highlightedParam, setHighlightedParam] = useState<string | null>(null);
@@ -114,7 +208,7 @@ export function MechanisticSimulator({
   const [showStaticWeb, setShowStaticWeb] = useState<boolean>(false);
   const [showShuffledNull, setShowShuffledNull] = useState<boolean>(false);
 
-  // Off-thread Web Worker state (no main-thread synchronous hysteresis fallback)
+  // Off-thread Web Worker state (EET-AR phase diagrams & hysteresis)
   const [workerPhaseLow, setWorkerPhaseLow] = useState<PhaseGridCell[] | null>(null);
   const [workerPhaseHigh, setWorkerPhaseHigh] = useState<PhaseGridCell[] | null>(null);
   const [workerHysteresis, setWorkerHysteresis] = useState<HysteresisPoint[] | null>(null);
@@ -129,10 +223,21 @@ export function MechanisticSimulator({
   const workerReqIdRef = useRef<number>(0);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, JSON.stringify(savedScenarios));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [savedScenarios]);
+
+  useEffect(() => {
     setCurrentStep(maxStep);
     setIsPlaying(false);
     setPinnedBaseline(null);
-  }, [modelId, maxStep]);
+    if (modelId !== 'eet-ar' && drawerTab === 'tipping') {
+      setDrawerTab('sensitivity');
+    }
+  }, [modelId, maxStep, drawerTab]);
 
   useEffect(() => {
     if (modelId !== 'eet-ar') return;
@@ -231,8 +336,154 @@ export function MechanisticSimulator({
     return computeAblationTrajectories(params, 72);
   }, [modelId, params, showNoEvo, showStaticWeb, showShuffledNull]);
 
+  // Stochastic Monte Carlo ensemble (computed on demand when toggled on)
+  const stochasticSummary = useMemo(() => {
+    if (!stochasticEnabled) return null;
+    return runStochasticEnsemble(modelId, params, noiseSigma, 16);
+  }, [stochasticEnabled, modelId, params, noiseSigma]);
+
+  // Model-wide ±15% sensitivity (Web Worker for EET-AR, instant deterministic sweep for Telecoupling & Non-Eq BEF)
+  const activeSensitivity = useMemo(() => {
+    if (modelId === 'eet-ar') {
+      return workerSensitivity ?? (drawerTab === 'sensitivity' ? computeModelLocalSensitivity('eet-ar', params) : null);
+    }
+    if (drawerTab !== 'sensitivity') return null;
+    return computeModelLocalSensitivity(modelId, params);
+  }, [modelId, workerSensitivity, drawerTab, params]);
+
   const activePhaseLow = workerPhaseLow ?? eetArResult.phaseLowSync;
   const activePhaseHigh = workerPhaseHigh ?? eetArResult.phaseHighSync;
+
+  // Model-agnostic active summary & comparator metrics
+  const activeModelSummary = useMemo(() => {
+    if (modelId === 'eet-ar') {
+      const metrics: BaselineMetricRow[] = [
+        {
+          key: 'biomassRatio',
+          label: 'Biomass Ratio',
+          value: eetArResult.finalBiomassRatio,
+          formatted: eetArResult.finalBiomassRatio.toFixed(3),
+          higherIsBetter: true,
+        },
+        {
+          key: 'guilds',
+          label: 'Surviving Guilds',
+          value: Math.round(eetArResult.survivingGuildsFrac * 4),
+          formatted: `${Math.round(eetArResult.survivingGuildsFrac * 4)}/4`,
+          higherIsBetter: true,
+        },
+        {
+          key: 'traitShift',
+          label: 'Mean Trait Shift',
+          value: eetArResult.meanTraitShift,
+          formatted: `${eetArResult.meanTraitShift.toFixed(3)} SD`,
+          higherIsBetter: true,
+        },
+        {
+          key: 'ar1',
+          label: 'EWS Lag-1 AR(1)',
+          value: eetArResult.ewsLag1Autocorr,
+          formatted: eetArResult.ewsLag1Autocorr.toFixed(3),
+          higherIsBetter: false,
+        },
+      ];
+      return {
+        regimeState: eetArResult.regimeState,
+        primaryMetricLabel: 'Biomass Ratio',
+        primaryMetricValue: eetArResult.finalBiomassRatio,
+        primaryMetricFormatted: eetArResult.finalBiomassRatio.toFixed(2),
+        secondaryMetricLabel: 'EWS AR(1)',
+        secondaryMetricFormatted: eetArResult.ewsLag1Autocorr.toFixed(2),
+        metrics,
+        series: eetArResult.steps.map((s) => s.meanBiomass),
+      };
+    }
+
+    if (modelId === 'telecoupling') {
+      const last = telecouplingResult.steps[telecouplingResult.steps.length - 1];
+      const metrics: BaselineMetricRow[] = [
+        {
+          key: 'spilloverShare',
+          label: 'Remote Spillover Share',
+          value: telecouplingResult.spilloverSharePct,
+          formatted: `${telecouplingResult.spilloverSharePct.toFixed(1)}%`,
+          higherIsBetter: false,
+        },
+        {
+          key: 'integrity',
+          label: 'Origin Integrity',
+          value: last.totalIntegrity,
+          formatted: `${last.totalIntegrity.toFixed(1)}%`,
+          higherIsBetter: true,
+        },
+        {
+          key: 'turnover',
+          label: 'Peak Turnover β_sim',
+          value: telecouplingResult.peakTurnover,
+          formatted: telecouplingResult.peakTurnover.toFixed(3),
+          higherIsBetter: false,
+        },
+        {
+          key: 'elasticity',
+          label: 'Spillover Elasticity',
+          value: telecouplingResult.meanElasticity,
+          formatted: telecouplingResult.meanElasticity.toFixed(3),
+          higherIsBetter: false,
+        },
+      ];
+      return {
+        regimeState: telecouplingResult.regimeState,
+        primaryMetricLabel: 'Remote Spillover Share (%)',
+        primaryMetricValue: telecouplingResult.spilloverSharePct,
+        primaryMetricFormatted: `${telecouplingResult.spilloverSharePct.toFixed(1)}%`,
+        secondaryMetricLabel: 'Peak β_sim',
+        secondaryMetricFormatted: telecouplingResult.peakTurnover.toFixed(3),
+        metrics,
+        series: telecouplingResult.steps.map((s) => s.telecoupledSpillover),
+      };
+    }
+
+    const metrics: BaselineMetricRow[] = [
+      {
+        key: 'minSlope',
+        label: 'Min Transient BEF Slope',
+        value: befResult.slopeInversionDepth,
+        formatted: befResult.slopeInversionDepth.toFixed(3),
+        higherIsBetter: true,
+      },
+      {
+        key: 'climateDebt',
+        label: 'Peak Climate Debt',
+        value: befResult.peakClimateDebt,
+        formatted: `${befResult.peakClimateDebt.toFixed(2)} °C`,
+        higherIsBetter: false,
+      },
+      {
+        key: 'recoveryLag',
+        label: 'Recovery Hysteresis Lag',
+        value: befResult.recoveryLagYears,
+        formatted: `${befResult.recoveryLagYears} yr`,
+        higherIsBetter: false,
+      },
+      {
+        key: 'finalProd',
+        label: 'Final Productivity',
+        value: befResult.finalProductivity,
+        formatted: `${befResult.finalProductivity.toFixed(0)} gC`,
+        higherIsBetter: true,
+      },
+    ];
+    return {
+      regimeState: befResult.regimeState,
+      primaryMetricLabel: 'Min BEF Slope',
+      primaryMetricValue: befResult.slopeInversionDepth,
+      primaryMetricFormatted: befResult.slopeInversionDepth.toFixed(3),
+      secondaryMetricLabel: 'Climate Debt',
+      secondaryMetricFormatted: `${befResult.peakClimateDebt.toFixed(2)} °C`,
+      metrics,
+      series: befResult.steps.map((s) => s.productivity),
+    };
+  }, [modelId, eetArResult, telecouplingResult, befResult]);
 
   const handleSelectTourStep = (idx: number) => {
     setTourStepIdx(idx);
@@ -250,17 +501,53 @@ export function MechanisticSimulator({
   };
 
   const handleTogglePinBaseline = () => {
-    if (pinnedBaseline) {
+    if (pinnedBaseline && pinnedBaseline.modelId === modelId) {
       setPinnedBaseline(null);
       return;
     }
     setPinnedBaseline({
-      label: `A (${eetArResult.regimeState})`,
+      modelId,
+      label: `A (${activeModelSummary.regimeState})`,
       biomassRatio: eetArResult.finalBiomassRatio,
       ar1: eetArResult.ewsLag1Autocorr,
       traitShift: eetArResult.meanTraitShift,
       survivingGuildsFrac: eetArResult.survivingGuildsFrac,
-      series: eetArResult.steps.map((s) => s.meanBiomass),
+      series: activeModelSummary.series,
+      metrics: activeModelSummary.metrics,
+    });
+  };
+
+  const handleSaveScenario = (name: string, note: string) => {
+    const scenario: SavedScenario = {
+      id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      note,
+      modelId,
+      params: { ...params },
+      savedAt: new Date().toISOString(),
+      regimeState: activeModelSummary.regimeState,
+      primaryMetricLabel: activeModelSummary.primaryMetricLabel,
+      primaryMetricValue: activeModelSummary.primaryMetricValue,
+      primaryMetricFormatted: activeModelSummary.primaryMetricFormatted,
+      secondaryMetricLabel: activeModelSummary.secondaryMetricLabel,
+      secondaryMetricFormatted: activeModelSummary.secondaryMetricFormatted,
+    };
+    setSavedScenarios((prev) => [scenario, ...prev]);
+  };
+
+  const handleLoadScenario = (scenario: SavedScenario) => {
+    onApplyPreset(scenario.params);
+  };
+
+  const handleDeleteScenario = (id: string) => {
+    setSavedScenarios((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const handleImportScenarios = (imported: SavedScenario[]) => {
+    setSavedScenarios((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const fresh = imported.filter((i) => !existingIds.has(i.id));
+      return [...fresh, ...prev];
     });
   };
 
@@ -293,17 +580,21 @@ export function MechanisticSimulator({
   const kpiItems = useMemo<
     { label: string; value: string; detail: string; isRegime?: boolean; unit?: string; delta?: string }[]
   >(() => {
+    const activeBase = pinnedBaseline && pinnedBaseline.modelId === modelId ? pinnedBaseline : null;
+
     if (modelId === 'eet-ar') {
       const st = eetArResult.steps[Math.min(currentStep, eetArResult.steps.length - 1)];
-      const deltaRatio = pinnedBaseline ? eetArResult.finalBiomassRatio - pinnedBaseline.biomassRatio : null;
-      const deltaAr1 = pinnedBaseline ? st.ar1 - pinnedBaseline.ar1 : null;
-      const deltaTrait = pinnedBaseline ? eetArResult.meanTraitShift - pinnedBaseline.traitShift : null;
+      const deltaRatio = activeBase ? eetArResult.finalBiomassRatio - activeBase.biomassRatio : null;
+      const deltaAr1 = activeBase ? st.ar1 - activeBase.ar1 : null;
+      const deltaTrait = activeBase ? eetArResult.meanTraitShift - activeBase.traitShift : null;
 
       return [
         {
           label: 'Classified Regime',
           value: eetArResult.regimeState,
-          detail: `${Math.round(eetArResult.survivingGuildsFrac * 4)} / 4 guilds surviving`,
+          detail: stochasticSummary
+            ? `MC ${stochasticSummary.collapseLabel}: ${stochasticSummary.collapseProbPct}% (n=${stochasticSummary.nRuns})`
+            : `${Math.round(eetArResult.survivingGuildsFrac * 4)} / 4 guilds surviving`,
           isRegime: true,
         },
         {
@@ -330,16 +621,21 @@ export function MechanisticSimulator({
 
     if (modelId === 'telecoupling') {
       const st = telecouplingResult.steps[Math.min(currentStep, telecouplingResult.steps.length - 1)];
+      const baseSpill = activeBase?.metrics.find((m) => m.key === 'spilloverShare')?.value;
+      const deltaSpill = baseSpill !== undefined ? telecouplingResult.spilloverSharePct - baseSpill : null;
       return [
         {
           label: 'Network Regime',
           value: telecouplingResult.regimeState,
-          detail: `${telecouplingResult.edges.length} coupled supply/flyway links`,
+          detail: stochasticSummary
+            ? `MC ${stochasticSummary.collapseLabel}: ${stochasticSummary.collapseProbPct}% (n=${stochasticSummary.nRuns})`
+            : `${telecouplingResult.edges.length} coupled supply/flyway links`,
           isRegime: true,
         },
         {
           label: 'Remote Spillover Share',
           value: `${telecouplingResult.spilloverSharePct}%`,
+          delta: deltaSpill !== null ? `${deltaSpill >= 0 ? '+' : ''}${deltaSpill.toFixed(1)}% vs A` : undefined,
           detail: `Direct ${st.directImpact.toFixed(1)}% vs Remote ${st.telecoupledSpillover.toFixed(1)}%`,
         },
         {
@@ -357,16 +653,21 @@ export function MechanisticSimulator({
     }
 
     const st = befResult.steps[Math.min(currentStep, befResult.steps.length - 1)];
+    const baseSlope = activeBase?.metrics.find((m) => m.key === 'minSlope')?.value;
+    const deltaSlope = baseSlope !== undefined ? befResult.slopeInversionDepth - baseSlope : null;
     return [
       {
         label: 'BEF Stability Regime',
         value: befResult.regimeState,
-        detail: `Peak thermal mismatch: ${st.mismatchDeg.toFixed(2)} °C`,
+        detail: stochasticSummary
+          ? `MC ${stochasticSummary.collapseLabel}: ${stochasticSummary.collapseProbPct}% (n=${stochasticSummary.nRuns})`
+          : `Peak thermal mismatch: ${st.mismatchDeg.toFixed(2)} °C`,
         isRegime: true,
       },
       {
         label: 'Min Transient BEF Slope',
         value: befResult.slopeInversionDepth.toFixed(3),
+        delta: deltaSlope !== null ? `${deltaSlope >= 0 ? '+' : ''}${deltaSlope.toFixed(3)} vs A` : undefined,
         detail: `Slope @ t=${st.t}yr: ${st.befSlope.toFixed(3)}`,
       },
       {
@@ -382,7 +683,7 @@ export function MechanisticSimulator({
         detail: `Final productivity: ${befResult.finalProductivity.toFixed(0)} g C m⁻² yr⁻¹`,
       },
     ];
-  }, [modelId, eetArResult, telecouplingResult, befResult, currentStep, pinnedBaseline]);
+  }, [modelId, eetArResult, telecouplingResult, befResult, currentStep, pinnedBaseline, stochasticSummary]);
 
   const commitDirectEdit = (pKey: string, min: number, max: number) => {
     const num = parseFloat(editDraft);
@@ -390,6 +691,58 @@ export function MechanisticSimulator({
       onChangeParam(pKey, Math.max(min, Math.min(max, num)));
     }
     setEditingParam(null);
+  };
+
+  const drawerTabs: {
+    id: Exclude<WorkspaceDrawerTab, 'none'>;
+    label: string;
+    icon: typeof Activity;
+    badge?: string;
+    hidden?: boolean;
+  }[] = [
+    {
+      id: 'tipping',
+      label: 'Tipping & EWS',
+      icon: Waves,
+      hidden: modelId !== 'eet-ar',
+    },
+    {
+      id: 'sensitivity',
+      label: 'Sensitivity & Baseline',
+      icon: Activity,
+    },
+    {
+      id: 'equations',
+      label: 'Equations',
+      icon: BookOpen,
+    },
+    {
+      id: 'scenarios',
+      label: 'Scenario Library',
+      icon: Bookmark,
+      badge: String(savedScenarios.filter((s) => s.modelId === modelId).length),
+    },
+    {
+      id: 'methods',
+      label: 'Methods & Captions',
+      icon: FileText,
+    },
+    {
+      id: 'workshop',
+      label: 'Workshop Lab',
+      icon: GraduationCap,
+    },
+  ];
+
+  const visibleDrawerTabs = drawerTabs.filter((t) => !t.hidden);
+  const eqSpec = MODEL_EQUATIONS[modelId];
+
+  const toggleWorkspaceDrawer = () => {
+    if (drawerTab !== 'none') {
+      setDrawerTab('none');
+    } else {
+      setDrawerTab(modelId === 'eet-ar' ? 'tipping' : 'sensitivity');
+    }
   };
 
   return (
@@ -402,177 +755,270 @@ export function MechanisticSimulator({
       />
 
       {/* Compact Workspace Utility Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-md px-4 py-2.5 text-xs no-print">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md px-4 py-2.5 text-xs no-print">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => handleSelectTourStep(tourStepIdx === null ? 0 : (tourStepIdx + 1) % REVIEWER_TOUR_STEPS.length)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
               tourStepIdx !== null
-                ? 'bg-teal-800 text-white border-teal-800'
-                : 'bg-teal-50/70 text-teal-900 border-teal-300 hover:bg-teal-100'
+                ? 'bg-[var(--accent-red)] text-white border-[var(--accent-red)]'
+                : 'bg-[var(--accent-red-soft)] text-[var(--accent-red-ink)] border-[var(--accent-red-border)] hover:bg-[var(--accent-red)] hover:text-white'
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
             90s Guided Tour
           </button>
 
-          {modelId === 'eet-ar' && (
-            <>
-              <button
-                type="button"
-                onClick={handleTogglePinBaseline}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
-                  pinnedBaseline
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <GitCompare className="w-3.5 h-3.5" />
-                {pinnedBaseline ? 'Clear Baseline (A)' : 'Pin Baseline (A)'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSensitivity((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
-                  showSensitivity
-                    ? 'bg-teal-50 text-teal-900 border-teal-600'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <Activity className="w-3.5 h-3.5" />
-                Sensitivity
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSweepStudio(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Grid className="w-3.5 h-3.5" />
-                Sweep Studio
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowEquations((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
-                  showEquations
-                    ? 'bg-teal-50 text-teal-900 border-teal-600'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                Equations
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowChallenges((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
-                  showChallenges
-                    ? 'bg-teal-50 text-teal-900 border-teal-600'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <GraduationCap className="w-3.5 h-3.5" />
-                Rescue Lab
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={toggleWorkspaceDrawer}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+              drawerTab !== 'none'
+                ? 'bg-[var(--accent-red)] text-white border-[var(--accent-red)]'
+                : 'bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Analysis &amp; Publication Drawer
+            {savedScenarios.filter((s) => s.modelId === modelId).length > 0 && (
+              <span className="ml-0.5 px-1.5 py-0.5 text-[10px] font-mono rounded bg-black/15">
+                {savedScenarios.filter((s) => s.modelId === modelId).length}
+              </span>
+            )}
+          </button>
+
+          {/* Stochastic Monte Carlo Toggle + Sigma selector */}
+          <div className="inline-flex items-center rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setStochasticEnabled((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                stochasticEnabled
+                  ? 'bg-[var(--accent-red)] text-white'
+                  : 'text-[var(--ink-primary)] hover:bg-[var(--bg-surface-muted)]'
+              }`}
+              title="Toggle seeded 16-run stochastic Monte Carlo 10th–90th percentile uncertainty bands"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Monte Carlo {stochasticEnabled ? 'On' : 'Off'}
+            </button>
+            {stochasticEnabled && (
+              <div className="flex items-center gap-1 px-2 border-l border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60">
+                <span className="text-[11px] font-mono text-[var(--ink-muted)]">σ</span>
+                {[0.1, 0.18, 0.28].map((sig) => (
+                  <button
+                    key={sig}
+                    type="button"
+                    onClick={() => setNoiseSigma(sig)}
+                    className={`px-1.5 py-0.5 text-[11px] font-mono rounded cursor-pointer transition-colors ${
+                      noiseSigma === sig
+                        ? 'bg-[var(--accent-red)] text-white font-semibold'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {sig.toFixed(2)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleTogglePinBaseline}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+              pinnedBaseline && pinnedBaseline.modelId === modelId
+                ? 'bg-[var(--accent-red)] text-white border-[var(--accent-red)]'
+                : 'bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)]'
+            }`}
+          >
+            <GitCompare className="w-3.5 h-3.5" />
+            {pinnedBaseline && pinnedBaseline.modelId === modelId ? 'Clear Baseline (A)' : 'Pin Baseline (A)'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSweepStudio(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium rounded border bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Grid className="w-3.5 h-3.5" />
+            Sweep Studio
+          </button>
         </div>
 
         <button
           type="button"
           onClick={onOpenShare}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-teal-800 bg-white border border-teal-700/40 hover:bg-teal-50 rounded transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-[var(--accent-red-ink)] bg-[var(--bg-surface-elevated)] border border-[var(--accent-red-border)] hover:bg-[var(--accent-red-soft)] rounded transition-colors cursor-pointer whitespace-nowrap"
         >
           <Share2 className="w-3.5 h-3.5" />
-          Share Scenario, QR &amp; Card
+          Share, Cite &amp; QR
         </button>
       </div>
 
-      {/* Collapsible Interactive Equation-to-Slider Drawer */}
-      {showEquations && modelId === 'eet-ar' && (
-        <div className="bg-white border border-slate-200 rounded-md p-5 space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-slate-100">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Coupled Eco-Evolutionary Meta-Food-Web Equations (Hover or click a symbol to highlight its slider)
-            </h3>
-            <span className="text-xs font-mono text-slate-500">9 patches × 4 guilds · RK4 / SciPy RK45</span>
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 font-mono text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded p-3.5 overflow-x-auto">
-            <div>
-              <p className="text-[11px] font-sans text-slate-500 mb-1">Biomass Dynamics (Allee Fold + Trophic Rewiring + Dispersal)</p>
-              <p>
-                dB_ik/dt = B_ik [ r_k(z̄_ik, E_i) − α_k B_ik + Σ F_gain(ω_rew) − M_shock − A_k(B_ik) ] + Σ m C_ip (B_pk − B_ik)
-              </p>
+      {/* Consolidated Tabbed Workspace Drawer */}
+      {drawerTab !== 'none' && (
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md overflow-hidden no-print">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Simulator analysis labs">
+              {visibleDrawerTabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = drawerTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setDrawerTab(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[var(--accent-red)] text-white'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-surface-elevated)]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {tab.label}
+                    {tab.badge && Number(tab.badge) > 0 && (
+                      <span
+                        className={`ml-0.5 px-1.5 py-0.2 text-[10px] font-mono rounded ${
+                          active ? 'bg-white/20 text-white' : 'bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <p className="text-[11px] font-sans text-slate-500 mb-1">Quantitative Genetic Trait Evolution + Gene Flow</p>
-              <p>
-                dz̄_ik/dt = (h²σ²_z) · ∂W_ik/∂z̄_ik + Σ 0.25·m·C_ip·(B_pk / B_ik)·(z̄_pk − z̄_ik)
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setDrawerTab('none')}
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] rounded cursor-pointer"
+              aria-label="Close analysis drawer"
+            >
+              <X className="w-3.5 h-3.5" />
+              Close
+            </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs text-slate-500 mr-1">Inspect parameter:</span>
-            {EQUATION_SYMBOLS.map((sym) => (
-              <button
-                key={sym.paramKey}
-                type="button"
-                onMouseEnter={() => setHighlightedParam(sym.paramKey)}
-                onMouseLeave={() => setHighlightedParam(null)}
-                onClick={() => setHighlightedParam((prev) => (prev === sym.paramKey ? null : sym.paramKey))}
-                className={`px-2.5 py-1 text-xs font-mono rounded border transition-colors cursor-pointer ${
-                  highlightedParam === sym.paramKey
-                    ? 'bg-teal-800 text-white border-teal-800'
-                    : 'bg-white text-slate-700 border-slate-300 hover:border-teal-600'
-                }`}
-              >
-                {sym.symbol} <span className="font-sans text-[11px] opacity-80">· {sym.label}</span>
-              </button>
-            ))}
+
+          <div className="p-4">
+            {drawerTab === 'tipping' && modelId === 'eet-ar' && (
+              <TippingEwsLab
+                evoSpeed={params.evoSpeed ?? 0.22}
+                connIndex={params.connIndex ?? 0.55}
+                shockSynchrony={params.shockSynchrony ?? 0.25}
+                rewiringStrength={params.rewiringStrength ?? 0.45}
+                onApplyReturnYrs={(v) => onChangeParam('distReturnYrs', v)}
+                onOpenShare={onOpenShare}
+              />
+            )}
+
+            {drawerTab === 'sensitivity' && (
+              <SensitivityPanel
+                modelId={modelId}
+                sensitivity={activeSensitivity}
+                primaryMetricName={activeModelSummary.primaryMetricLabel}
+                primaryMetricFormatted={activeModelSummary.primaryMetricFormatted}
+                activeMetrics={activeModelSummary.metrics}
+                pinnedBaseline={pinnedBaseline}
+              />
+            )}
+
+            {drawerTab === 'equations' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+                  <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{eqSpec.heading}</h3>
+                  <span className="text-xs font-mono text-[var(--ink-muted)]">{eqSpec.solverTag}</span>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 font-mono text-xs text-[var(--ink-primary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] rounded p-3.5 overflow-x-auto">
+                  <div>
+                    <p className="text-[11px] font-sans text-[var(--ink-muted)] mb-1">{eqSpec.eq1Title}</p>
+                    <p>{eqSpec.eq1Formula}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-sans text-[var(--ink-muted)] mb-1">{eqSpec.eq2Title}</p>
+                    <p>{eqSpec.eq2Formula}</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-xs text-[var(--ink-muted)] mr-1">Highlight parameter slider:</span>
+                  {eqSpec.symbols.map((sym) => (
+                    <button
+                      key={sym.paramKey}
+                      type="button"
+                      onMouseEnter={() => setHighlightedParam(sym.paramKey)}
+                      onMouseLeave={() => setHighlightedParam(null)}
+                      onClick={() => setHighlightedParam((prev) => (prev === sym.paramKey ? null : sym.paramKey))}
+                      className={`px-2.5 py-1 text-xs font-mono rounded border transition-colors cursor-pointer ${
+                        highlightedParam === sym.paramKey
+                          ? 'bg-[var(--accent-red)] text-white border-[var(--accent-red)]'
+                          : 'bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:border-[var(--accent-red)]'
+                      }`}
+                    >
+                      {sym.symbol} <span className="font-sans text-[11px] opacity-80">· {sym.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {drawerTab === 'scenarios' && (
+              <ScenarioLibraryPanel
+                modelId={modelId}
+                params={params}
+                regimeState={activeModelSummary.regimeState}
+                primaryMetricLabel={activeModelSummary.primaryMetricLabel}
+                primaryMetricValue={activeModelSummary.primaryMetricValue}
+                primaryMetricFormatted={activeModelSummary.primaryMetricFormatted}
+                secondaryMetricLabel={activeModelSummary.secondaryMetricLabel}
+                secondaryMetricFormatted={activeModelSummary.secondaryMetricFormatted}
+                scenarios={savedScenarios}
+                onSaveScenario={handleSaveScenario}
+                onLoadScenario={handleLoadScenario}
+                onDeleteScenario={handleDeleteScenario}
+                onImportScenarios={handleImportScenarios}
+              />
+            )}
+
+            {drawerTab === 'methods' && (
+              <MethodsCaptionPanel
+                modelId={modelId}
+                params={params}
+                schemaHash={schemaHash}
+                eetArResult={eetArResult}
+                telecouplingResult={telecouplingResult}
+                befResult={befResult}
+                stochasticSummary={stochasticSummary}
+              />
+            )}
+
+            {drawerTab === 'workshop' && (
+              <WorkshopLabDrawer
+                modelId={modelId}
+                params={params}
+                eetArResult={eetArResult}
+                telecouplingResult={telecouplingResult}
+                befResult={befResult}
+                shareUrl={shareUrl}
+              />
+            )}
           </div>
         </div>
       )}
 
-      {/* Collapsible Sensitivity & Intervention Comparator */}
-      {showSensitivity && modelId === 'eet-ar' && (
-        <SensitivityPanel
-          sensitivity={workerSensitivity}
-          currentRatio={eetArResult.finalBiomassRatio}
-          currentAr1={eetArResult.ewsLag1Autocorr}
-          currentTraitShift={eetArResult.meanTraitShift}
-          currentSurvivingFrac={eetArResult.survivingGuildsFrac}
-          pinnedBaseline={pinnedBaseline}
-        />
-      )}
-
-      {/* Collapsible Seminar Workshop Rescue Lab */}
-      {showChallenges && modelId === 'eet-ar' && (
-        <WorkshopLabDrawer params={params} eetArResult={eetArResult} shareUrl={shareUrl} />
-      )}
-
-      {/* Interactive Tipping & Early-Warning Signal Lab */}
-      {modelId === 'eet-ar' && (
-        <TippingEwsLab
-          evoSpeed={params.evoSpeed ?? 0.22}
-          connIndex={params.connIndex ?? 0.55}
-          shockSynchrony={params.shockSynchrony ?? 0.25}
-          rewiringStrength={params.rewiringStrength ?? 0.45}
-          onApplyReturnYrs={(v) => onChangeParam('distReturnYrs', v)}
-          onOpenShare={onOpenShare}
-        />
-      )}
-
       {/* 4-column quantitative KPI strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 border border-slate-200 rounded-md overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-md overflow-hidden">
         {kpiItems.map((item) => {
           const glyph = item.isRegime ? regimeGlyph(item.value) : null;
           return (
-            <div key={item.label} className="bg-white p-4">
+            <div key={item.label} className="bg-[var(--bg-surface)] p-4">
               <div className="flex items-baseline justify-between gap-2">
-                <p className="text-xs font-medium text-slate-500">{item.label}</p>
+                <p className="text-xs font-medium text-[var(--ink-muted)]">{item.label}</p>
                 {item.delta && (
-                  <span className="text-[11px] font-mono font-semibold tabular-nums text-sky-800">
+                  <span className="text-[11px] font-mono font-semibold tabular-nums text-[var(--accent-red-ink)]">
                     {item.delta}
                   </span>
                 )}
@@ -587,14 +1033,14 @@ export function MechanisticSimulator({
                   </span>
                 ) : (
                   <>
-                    <span className="text-2xl font-mono font-semibold tabular-nums text-slate-900">
+                    <span className="text-2xl font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                       {item.value}
                     </span>
-                    {item.unit && <span className="text-xs font-mono text-slate-400">{item.unit}</span>}
+                    {item.unit && <span className="text-xs font-mono text-[var(--ink-muted)]">{item.unit}</span>}
                   </>
                 )}
               </div>
-              <p className="text-xs font-mono tabular-nums text-slate-500 mt-1 truncate">{item.detail}</p>
+              <p className="text-xs font-mono tabular-nums text-[var(--ink-secondary)] mt-1 truncate">{item.detail}</p>
             </div>
           );
         })}
@@ -602,16 +1048,16 @@ export function MechanisticSimulator({
 
       {/* Split Console: Parameters + Main Stage (Proportional Widths, Equal Height) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-slate-200 rounded-md flex flex-col h-full no-print">
-          <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <aside className="lg:col-span-4 xl:col-span-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md flex flex-col h-full no-print">
+          <div className="p-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Mechanistic Parameters</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Click values for exact numeric entry</p>
+              <h2 className="text-sm font-semibold text-[var(--ink-primary)]">Mechanistic Parameters</h2>
+              <p className="text-xs text-[var(--ink-muted)] mt-0.5">Click values for exact numeric entry</p>
             </div>
             <button
               type="button"
               onClick={onResetParams}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-surface-muted)] rounded transition-colors cursor-pointer"
               title="Reset parameters to defaults (Shortcut: R)"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -619,8 +1065,8 @@ export function MechanisticSimulator({
             </button>
           </div>
 
-          <div className="p-4 border-b border-slate-100">
-            <p className="text-xs font-medium text-slate-500 mb-2">
+          <div className="p-4 border-b border-[var(--border-subtle)]">
+            <p className="text-xs font-medium text-[var(--ink-muted)] mb-2">
               Theory &amp; Biome Calibration Presets
             </p>
             <div className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-0.5">
@@ -629,10 +1075,10 @@ export function MechanisticSimulator({
                   key={preset.id}
                   type="button"
                   onClick={() => onApplyPreset(preset.values)}
-                  className="text-left px-3 py-2 rounded border border-slate-200 hover:border-teal-600 hover:bg-teal-50/40 transition-colors cursor-pointer"
+                  className="text-left px-3 py-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] hover:border-[var(--accent-red)] hover:bg-[var(--accent-red-soft)] transition-colors cursor-pointer"
                 >
-                  <p className="text-xs font-semibold text-slate-900">{preset.name}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">{preset.summary}</p>
+                  <p className="text-xs font-semibold text-[var(--ink-primary)]">{preset.name}</p>
+                  <p className="text-[11px] text-[var(--ink-secondary)] mt-0.5 leading-snug">{preset.summary}</p>
                 </button>
               ))}
             </div>
@@ -648,13 +1094,13 @@ export function MechanisticSimulator({
                 <div
                   key={p.key}
                   className={`rounded transition-colors ${
-                    isHighlighted ? 'bg-teal-50/70 ring-1 ring-teal-600 p-2 -mx-2' : ''
+                    isHighlighted ? 'bg-[var(--accent-red-soft)] ring-1 ring-[var(--accent-red)] p-2 -mx-2' : ''
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2 mb-1.5">
-                    <label htmlFor={`param-${p.key}`} className="text-xs font-medium text-slate-800">
+                    <label htmlFor={`param-${p.key}`} className="text-xs font-medium text-[var(--ink-primary)]">
                       {p.label}{' '}
-                      <span className="font-mono text-slate-400">({p.symbol})</span>
+                      <span className="font-mono text-[var(--ink-muted)]">({p.symbol})</span>
                     </label>
                     {isEditing ? (
                       <form
@@ -673,9 +1119,9 @@ export function MechanisticSimulator({
                           value={editDraft}
                           onChange={(e) => setEditDraft(e.target.value)}
                           onBlur={() => commitDirectEdit(p.key, p.min, p.max)}
-                          className="w-16 px-1.5 py-0.5 text-xs font-mono text-right border border-teal-700 rounded bg-white"
+                          className="w-16 px-1.5 py-0.5 text-xs font-mono text-right border border-[var(--accent-red)] rounded bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)]"
                         />
-                        <button type="submit" aria-label="Apply value" className="text-teal-800 cursor-pointer">
+                        <button type="submit" aria-label="Apply value" className="text-[var(--accent-red-ink)] cursor-pointer">
                           <Check className="w-3.5 h-3.5" />
                         </button>
                       </form>
@@ -687,10 +1133,10 @@ export function MechanisticSimulator({
                           setEditDraft(String(val));
                         }}
                         title="Click to enter exact numeric value"
-                        className="text-xs font-mono font-semibold tabular-nums text-teal-800 hover:underline whitespace-nowrap cursor-pointer"
+                        className="text-xs font-mono font-semibold tabular-nums text-[var(--accent-red-ink)] hover:underline whitespace-nowrap cursor-pointer"
                       >
                         {p.step >= 1 ? val.toFixed(0) : val.toFixed(2)}{' '}
-                        <span className="font-normal text-slate-400">{p.unit}</span>
+                        <span className="font-normal text-[var(--ink-muted)]">{p.unit}</span>
                       </button>
                     )}
                   </div>
@@ -704,20 +1150,20 @@ export function MechanisticSimulator({
                     value={val}
                     onChange={(e) => onChangeParam(p.key, parseFloat(e.target.value))}
                   />
-                  <div className="flex justify-between text-[11px] font-mono tabular-nums text-slate-400 mt-1">
+                  <div className="flex justify-between text-[11px] font-mono tabular-nums text-[var(--ink-muted)] mt-1">
                     <span>{p.min}</span>
                     <span>{p.max}</span>
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1 leading-snug">{p.description}</p>
+                  <p className="text-[11px] text-[var(--ink-secondary)] mt-1 leading-snug">{p.description}</p>
                 </div>
               );
             })}
           </div>
 
-          <div className="p-4 border-t border-slate-200 bg-slate-50/70 space-y-3">
-            <div className="flex items-center justify-between text-xs font-mono tabular-nums text-slate-600">
+          <div className="p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 space-y-3">
+            <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[var(--ink-secondary)]">
               <span>Year step</span>
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-[var(--ink-primary)]">
                 t = {currentStep} / {maxStep} yr
               </span>
             </div>
@@ -741,7 +1187,7 @@ export function MechanisticSimulator({
                   if (currentStep >= maxStep) setCurrentStep(0);
                   setIsPlaying((prev) => !prev);
                 }}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-teal-800 hover:bg-teal-900 rounded transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[var(--accent-red)] hover:bg-[var(--accent-red-hover)] rounded transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 {isPlaying ? 'Pause' : 'Play'}
@@ -752,7 +1198,7 @@ export function MechanisticSimulator({
                   setIsPlaying(false);
                   setCurrentStep((prev) => (prev >= maxStep ? 0 : prev + 1));
                 }}
-                className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--ink-primary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] rounded transition-colors cursor-pointer"
                 title="Advance 1 year (Shortcut: ArrowRight)"
               >
                 <StepForward className="w-3.5 h-3.5" />
@@ -761,7 +1207,7 @@ export function MechanisticSimulator({
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-[var(--ink-primary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] rounded transition-colors cursor-pointer"
                 title="Download simulation CSV"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -791,11 +1237,16 @@ export function MechanisticSimulator({
               onToggleStaticWeb={setShowStaticWeb}
               showShuffledNull={showShuffledNull}
               onToggleShuffledNull={setShowShuffledNull}
+              stochasticSummary={stochasticSummary}
             />
           )}
 
           {modelId === 'telecoupling' && (
-            <TelecouplingCanvas result={telecouplingResult} currentStep={currentStep} />
+            <TelecouplingCanvas
+              result={telecouplingResult}
+              currentStep={currentStep}
+              stochasticSummary={stochasticSummary}
+            />
           )}
 
           {modelId === 'non-eq-bef' && (
@@ -803,6 +1254,7 @@ export function MechanisticSimulator({
               result={befResult}
               priorityStrength={params.priorityStrength ?? 0.68}
               currentStep={currentStep}
+              stochasticSummary={stochasticSummary}
             />
           )}
         </div>
@@ -811,6 +1263,7 @@ export function MechanisticSimulator({
       <SweepStudioModal
         isOpen={showSweepStudio}
         onClose={() => setShowSweepStudio(false)}
+        modelId={modelId}
         baseParams={params}
         schemaHash={schemaHash}
       />

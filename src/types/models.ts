@@ -67,6 +67,40 @@ export interface SensitivityBarItem {
   elasticity: number;
 }
 
+export interface StochasticEnvelopePoint {
+  t: number;
+  p10: number;
+  p50: number;
+  p90: number;
+}
+
+export interface StochasticEnsembleSummary {
+  nRuns: number;
+  noiseSigma: number;
+  collapseProbPct: number;
+  collapseLabel: string;
+  medianFinalMetric: number;
+  p10FinalMetric: number;
+  p90FinalMetric: number;
+  metricUnit: string;
+  series: StochasticEnvelopePoint[];
+}
+
+export interface SavedScenario {
+  id: string;
+  name: string;
+  note: string;
+  modelId: ModelId;
+  params: Record<string, number>;
+  regimeState: string;
+  primaryMetricLabel: string;
+  primaryMetricValue: number;
+  primaryMetricFormatted: string;
+  secondaryMetricLabel: string;
+  secondaryMetricFormatted: string;
+  savedAt: string;
+}
+
 export interface TraitPosterior {
   predictor: string;
   guildScope: string;

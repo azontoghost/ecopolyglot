@@ -1,17 +1,61 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Fraunces", Georgia, "DejaVu Serif", serif;
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Light Theme (Editorial Cream — morning newspaper print aesthetic) */
+:root {
+  --bg-canvas: #e8e3dc;
+  --bg-surface: #f5f1ea;
+  --bg-surface-elevated: #faf7f2;
+  --bg-surface-muted: #dfd9cf;
+  --bg-header: rgba(232, 227, 220, 0.95);
+  --border-subtle: #d1c8bc;
+  --border-strong: #b9aea0;
+  --ink-primary: #171614;
+  --ink-secondary: #3b3833;
+  --ink-muted: #645e55;
+  --accent-red: #b91c1c;
+  --accent-red-hover: #991b1b;
+  --accent-red-ink: #991b1b;
+  --accent-red-soft: rgba(185, 28, 28, 0.1);
+  --accent-red-border: rgba(185, 28, 28, 0.32);
+}
+
+/* Dark Theme (Default — deep charcoal slate starting at #0f0f0f + high-fidelity red) */
+.dark {
+  --bg-canvas: #0f0f0f;
+  --bg-surface: #171719;
+  --bg-surface-elevated: #1e1e22;
+  --bg-surface-muted: #242429;
+  --bg-header: rgba(15, 15, 15, 0.94);
+  --border-subtle: #2b2b30;
+  --border-strong: #3d3d45;
+  --ink-primary: #f4f2ee;
+  --ink-secondary: #c9c5bd;
+  --ink-muted: #938e85;
+  --accent-red: #dc2626;
+  --accent-red-hover: #ef4444;
+  --accent-red-ink: #f87171;
+  --accent-red-soft: rgba(220, 38, 38, 0.16);
+  --accent-red-border: rgba(239, 68, 68, 0.42);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: var(--ink-primary);
+    background-color: var(--bg-canvas);
     scroll-behavior: smooth;
+  }
+
+  body {
+    color: var(--ink-primary);
+    background-color: var(--bg-canvas);
   }
 
   h1,
@@ -34,7 +78,7 @@ input[type="range"].sci-slider {
   appearance: none;
   width: 100%;
   height: 4px;
-  background: #e2e8f0;
+  background: var(--border-strong);
   border-radius: 2px;
   outline: none;
 }
@@ -45,9 +89,9 @@ input[type="range"].sci-slider::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 2px;
-  background: #0f766e;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 1px #0f766e;
+  background: var(--accent-red);
+  border: 2px solid var(--bg-surface-elevated);
+  box-shadow: 0 0 0 1px var(--accent-red);
   cursor: pointer;
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -60,9 +104,9 @@ input[type="range"].sci-slider::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 2px;
-  background: #0f766e;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 1px #0f766e;
+  background: var(--accent-red);
+  border: 2px solid var(--bg-surface-elevated);
+  box-shadow: 0 0 0 1px var(--accent-red);
   cursor: pointer;
 }
 

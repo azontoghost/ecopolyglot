@@ -1,3 +1,6 @@
+export const WORKBENCH_CITATION =
+  'Sarkodie, S. A. (2026). EcoPolyglot: Cross-Scale Eco-Evolutionary Modeling Workbench (Version v1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25459318';
+
 export interface CmipTriageBiome {
   biome: string;
   region: string;
@@ -9,6 +12,10 @@ export interface CmipTriageBiome {
   ssp585CollapseRisk: number;
   recommendedStrategy: 'Corridor Restoration' | 'Spatial Refugia Portfolio' | 'Assisted Gene Flow';
   rationale: string;
+  /** Indicative annual conservation implementation cost ($M USD / yr) */
+  corridorCostM: number;
+  refugiaCostM: number;
+  geneFlowCostM: number;
 }
 
 export interface WorkshopChallenge {
@@ -19,7 +26,15 @@ export interface WorkshopChallenge {
   constraintText: string;
   check: (
     params: Record<string, number>,
-    metrics: { biomassRatio: number; survivingGuildsFrac: number; regimeCode: string }
+    metrics: {
+      biomassRatio: number;
+      survivingGuildsFrac: number;
+      regimeCode: string;
+      spilloverSharePct?: number;
+      totalIntegrity?: number;
+      minBefSlope?: number;
+      peakClimateDebt?: number;
+    }
   ) => boolean;
 }
 
@@ -36,6 +51,9 @@ export const CMIP6_TRIAGE_BIOMES: CmipTriageBiome[] = [
     recommendedStrategy: 'Corridor Restoration',
     rationale:
       'Low-to-moderate spatial synchrony preserves fire refugia; restoring habitat corridors boosts demographic rescue.',
+    corridorCostM: 14,
+    refugiaCostM: 22,
+    geneFlowCostM: 18,
   },
   {
     biome: 'Tropical Coral Reefs (Bleaching × Cyclone)',
@@ -49,6 +67,9 @@ export const CMIP6_TRIAGE_BIOMES: CmipTriageBiome[] = [
     recommendedStrategy: 'Spatial Refugia Portfolio',
     rationale:
       'Extreme marine heatwave synchrony (ρ = 0.88) triggers the Connectivity Synchrony Trap; prioritize thermally decoupled upwelling refugia.',
+    corridorCostM: 28,
+    refugiaCostM: 24,
+    geneFlowCostM: 32,
   },
   {
     biome: 'Boreal Conifer–Bark Beetle Mosaic',
@@ -62,6 +83,9 @@ export const CMIP6_TRIAGE_BIOMES: CmipTriageBiome[] = [
     recommendedStrategy: 'Assisted Gene Flow',
     rationale:
       'Long tree generation times limit evolutionary speed; translocating drought-adapted genotypes raises effective h²σ²_z.',
+    corridorCostM: 19,
+    refugiaCostM: 25,
+    geneFlowCostM: 15,
   },
   {
     biome: 'Neotropical Savanna–Forest Ecotone',
@@ -75,6 +99,9 @@ export const CMIP6_TRIAGE_BIOMES: CmipTriageBiome[] = [
     recommendedStrategy: 'Spatial Refugia Portfolio',
     rationale:
       'Combined fire-drought synchrony threatens specialist pollinators; heterogeneous firebreaks reduce landscape shock correlation.',
+    corridorCostM: 21,
+    refugiaCostM: 19,
+    geneFlowCostM: 26,
   },
   {
     biome: 'Temperate Montane Meadow Networks',
@@ -88,6 +115,9 @@ export const CMIP6_TRIAGE_BIOMES: CmipTriageBiome[] = [
     recommendedStrategy: 'Corridor Restoration',
     rationale:
       'Topographic microclimates decouple shock synchrony (ρ = 0.26); elevational corridors enable rapid spatial & evolutionary rescue.',
+    corridorCostM: 11,
+    refugiaCostM: 17,
+    geneFlowCostM: 16,
   },
   {
     biome: 'Temperate Kelp Forest Upwelling Arc',
@@ -101,6 +131,9 @@ export const CMIP6_TRIAGE_BIOMES: CmipTriageBiome[] = [
     recommendedStrategy: 'Assisted Gene Flow',
     rationale:
       'Marine heatwaves + urchin grazing cascades require heat-tolerant kelp gametophyte seeding alongside predator protection.',
+    corridorCostM: 20,
+    refugiaCostM: 23,
+    geneFlowCostM: 16,
   },
 ];
 
@@ -139,6 +172,75 @@ export const EET_AR_WORKSHOP_CHALLENGES: WorkshopChallenge[] = [
     hint: 'With spatial subsidies restricted (C_i ≤ 0.30), push h²σ²_z ≥ 0.32 and allow moderate return intervals (Δt ≥ 12 yr) so mean trait shift exceeds 0.16.',
     constraintText: 'C_i ≤ 0.30 → Regime = adaptive_rescue',
     check: (p, m) => (p.connIndex ?? 0.55) <= 0.3 && m.regimeCode === 'adaptive_rescue',
+  },
+];
+
+export const TELECOUPLING_WORKSHOP_CHALLENGES: WorkshopChallenge[] = [
+  {
+    id: 'contain-spillover',
+    title: '01. Contain Remote Spillover Under High Demand',
+    prompt:
+      'With high demand elasticity (ε ≥ 0.80), keep Remote Spillover Share ≤ 45% and Origin Integrity ≥ 60%.',
+    hint: 'Strengthen governance enforcement (G ≥ 0.75) and lower cross-border land displacement share below 0.35.',
+    constraintText: 'ε ≥ 0.80 → Spillover ≤ 45% & Integrity ≥ 60%',
+    check: (p, m) =>
+      (p.demandElasticity ?? 0.65) >= 0.8 &&
+      (m.spilloverSharePct ?? 100) <= 45 &&
+      (m.totalIntegrity ?? 0) >= 60,
+  },
+  {
+    id: 'prevent-cascade',
+    title: '02. Break a Systemic Flyway Cascade',
+    prompt:
+      'Keep corridor connectivity high (C_corr ≥ 0.80) while achieving the "Buffered" network regime.',
+    hint: 'Pair high governance buffer (G ≥ 0.70) with reduced displacement leakage and lower migratory sensitivity.',
+    constraintText: 'C_corr ≥ 0.80 → Regime = Buffered',
+    check: (p, m) => (p.corridorConnectivity ?? 0.72) >= 0.8 && m.regimeCode === 'Buffered',
+  },
+  {
+    id: 'expose-leakage',
+    title: '03. Demonstrate Policy-Induced Leakage',
+    prompt:
+      'Trigger a "Systemic Cascade" where remote spillover exceeds 65% despite moderate demand elasticity (ε ≤ 0.75).',
+    hint: 'Push displacement share above 0.80 and weaken governance buffering below 0.20 so extraction relocates rapidly.',
+    constraintText: 'ε ≤ 0.75 → Spillover ≥ 65% & Systemic Cascade',
+    check: (p, m) =>
+      (p.demandElasticity ?? 0.65) <= 0.75 &&
+      (m.spilloverSharePct ?? 0) >= 65 &&
+      m.regimeCode === 'Systemic Cascade',
+  },
+];
+
+export const BEF_WORKSHOP_CHALLENGES: WorkshopChallenge[] = [
+  {
+    id: 'prevent-inversion',
+    title: '01. Prevent BEF Slope Inversion Under Fast Warming',
+    prompt:
+      'Under rapid climate velocity (v_clim ≥ 6.0 km/yr), keep minimum transient BEF slope strictly positive (> 0.05).',
+    hint: 'Reduce incumbent priority lock (φ ≤ 0.25) and keep initial thermal mismatch below 1.2 °C so warm-adapted taxa can colonize.',
+    constraintText: 'v_clim ≥ 6.0 → Min BEF Slope > +0.05',
+    check: (p, m) => (p.climateVelocity ?? 4.8) >= 6.0 && (m.minBefSlope ?? -1) > 0.05,
+  },
+  {
+    id: 'induce-debt-inversion',
+    title: '02. Trigger Priority-Locked Slope Inversion',
+    prompt:
+      'Drive a negative BEF slope inversion (min slope < −0.05) and Peak Climate Debt ≥ 1.6 °C with richness S ≥ 14.',
+    hint: 'Raise incumbent priority strength (φ ≥ 0.80) alongside high thermal mismatch and extreme anomaly.',
+    constraintText: 'S ≥ 14 → Min Slope < −0.05 & Debt ≥ 1.6 °C',
+    check: (p, m) =>
+      (p.speciesRichness ?? 14) >= 14 &&
+      (m.minBefSlope ?? 1) < -0.05 &&
+      (m.peakClimateDebt ?? 0) >= 1.6,
+  },
+  {
+    id: 'stationary-bef',
+    title: '03. Restore Stationary Positive BEF',
+    prompt:
+      'Achieve the "Stationary BEF" regime while keeping extreme anomaly ≥ 2.0 °C.',
+    hint: 'Lower climate velocity (≤ 2.5 km/yr), keep thermal mismatch ≤ 0.8 °C, and reduce priority lock below 0.30.',
+    constraintText: 'Anomaly ≥ 2.0 °C → Regime = Stationary BEF',
+    check: (p, m) => (p.extremeAnomaly ?? 2.4) >= 2.0 && m.regimeCode === 'Stationary BEF',
   },
 ];
 

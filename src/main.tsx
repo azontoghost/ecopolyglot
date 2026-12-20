@@ -22,16 +22,16 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-md p-6 space-y-3">
-            <h1 className="font-display text-lg font-semibold text-slate-900">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] p-6">
+          <div className="max-w-md w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md p-6 space-y-3">
+            <h1 className="font-display text-lg font-semibold text-[var(--ink-primary)]">
               Workbench encountered a display error
             </h1>
-            <p className="text-xs text-slate-600 font-mono">{this.state.message}</p>
+            <p className="text-xs text-[var(--ink-secondary)] font-mono">{this.state.message}</p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="px-4 py-2 text-xs font-medium text-white bg-teal-800 hover:bg-teal-900 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-white bg-[var(--accent-red)] hover:bg-[var(--accent-red-hover)] rounded-md cursor-pointer"
             >
               Reload Workspace
             </button>

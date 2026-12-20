@@ -1,8 +1,20 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, Download, FileArchive, FileCode2, FileSpreadsheet, Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  FileArchive,
+  FileCode2,
+  FileSpreadsheet,
+  Image as ImageIcon,
+  Play,
+} from 'lucide-react';
 import { PipelineBundle, PipelineFile } from '../data/neeModels';
 import { ParityCheckpoint, runGoldenParitySuite } from '../engine/parityCheck';
 import { ModelId } from '../types/models';
+import { EDITORIAL_PALETTE, EditorialFigureMeta } from '../utils/editorialTheme';
+import { exportSvgAsHighResPng, exportSvgElement } from '../utils/figureExport';
+import { EditorialFigureFrame } from './EditorialFigureFrame';
 
 interface PipelineExportViewProps {
   modelId: ModelId;
@@ -34,6 +46,7 @@ export function PipelineExportView({
   const [activeFileId, setActiveFileId] = useState<string>(bundle.files[0]?.id ?? 'makefile');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [parityResults, setParityResults] = useState<ParityCheckpoint[] | null>(null);
+  const dagSvgRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
     if (!bundle.files.some((f) => f.id === activeFileId)) {
@@ -61,6 +74,14 @@ export function PipelineExportView({
   const hasCiFile = bundle.files.some((f) => f.id === 'ci');
   const hasPytestFile = bundle.files.some((f) => f.id === 'pytest');
   const modSnake = modelId.replace(/-/g, '_');
+
+  const dagExportMeta: EditorialFigureMeta = {
+    kicker: 'ECOPOLYGLOT  ·  REPRODUCIBLE COMPUTATION ARCHITECTURE',
+    title: 'Polyglot Python–Stata–R Apache Parquet Pipeline',
+    subtitle: `Deterministic cross-language execution DAG anchored by Schema Lock ${schemaHash} (${bundle.files.length} archival repository files).`,
+    source: 'Source: EcoPolyglot canonical build contract (Python SciPy · Stata 18+ · R brms/fixest).',
+    methodNote: `Schema Lock ${schemaHash} · Zero-copy Apache Arrow Parquet`,
+  };
 
   const dagNodes = [
     {
@@ -101,7 +122,7 @@ export function PipelineExportView({
     },
     {
       id: 'r_plot',
-      title: '5. Nature Figures',
+      title: '5. Editorial Figures',
       subtitle: 'plot_nature_figures.R',
       targetFile: bundle.files.some((f) => f.id === 'r_plot') ? 'r_plot' : 'makefile',
       x: 588,
@@ -123,30 +144,52 @@ export function PipelineExportView({
 
   return (
     <div className="max-w-[1440px] mx-auto px-6 py-6 space-y-6">
-      {/* Deterministic Pipeline DAG Diagram */}
-      <div className="bg-white border border-slate-200 rounded-md p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-100">
-          <div>
-            <p className="text-xs font-medium text-slate-500">
-              Deterministic Reproducibility DAG · Schema Lock {schemaHash} · {bundle.files.length} repo files
-            </p>
-            <h2 className="font-display text-xl font-semibold text-slate-900 mt-1">
-              Polyglot Python–Stata–R Apache Parquet Pipeline
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+      {/* Deterministic Pipeline DAG Diagram (Pure-White Luxury Editorial Plate) */}
+      <EditorialFigureFrame
+        kicker={dagExportMeta.kicker}
+        title={dagExportMeta.title}
+        subtitle={dagExportMeta.subtitle}
+        source={dagExportMeta.source}
+        methodNote={dagExportMeta.methodNote}
+        controls={
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                exportSvgElement(dagSvgRef.current, `pipeline_dag_${modelId}.svg`, 180, dagExportMeta)
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0f172a] bg-white border border-[#d6d3cb] hover:bg-[#f9f8f4] rounded cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              DAG SVG
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                exportSvgAsHighResPng(
+                  dagSvgRef.current,
+                  `pipeline_dag_${modelId}_300dpi.png`,
+                  180,
+                  dagExportMeta
+                )
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0f172a] bg-white border border-[#d6d3cb] hover:bg-[#f9f8f4] rounded cursor-pointer whitespace-nowrap"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              300 DPI
+            </button>
             <button
               type="button"
               onClick={onDownloadSourceDataZip}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0f172a] bg-[#f9f8f4] border border-[#d6d3cb] hover:bg-[#eef4f8] rounded transition-colors cursor-pointer whitespace-nowrap"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-teal-800" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#1d4e89]" />
               Data Bundle (.zip)
             </button>
             <button
               type="button"
               onClick={onDownloadBootstrap}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0f172a] bg-white border border-[#d6d3cb] hover:bg-[#f9f8f4] rounded transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               Bootstrap (.sh)
@@ -154,22 +197,28 @@ export function PipelineExportView({
             <button
               type="button"
               onClick={onDownloadRepoZip}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-800 hover:bg-teal-900 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#1d4e89] hover:bg-[#163d6b] rounded transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileArchive className="w-3.5 h-3.5" />
               Download Repo (.zip)
             </button>
-          </div>
-        </div>
-
-        <div className="pt-5 overflow-x-auto">
-          <svg viewBox="0 0 932 176" className="w-full min-w-[740px] h-auto">
-            <path d="M 174 88 C 190 88, 190 42, 204 42" fill="none" stroke="#94a3b8" strokeWidth={1.6} />
-            <path d="M 174 88 C 190 88, 190 134, 204 134" fill="none" stroke="#94a3b8" strokeWidth={1.6} />
-            <path d="M 370 42 C 385 42, 385 88, 400 88" fill="none" stroke="#0f766e" strokeWidth={1.8} />
-            <path d="M 370 134 C 385 134, 385 88, 400 88" fill="none" stroke="#0f766e" strokeWidth={1.8} />
-            <path d="M 558 88 L 588 88" fill="none" stroke="#0f766e" strokeWidth={1.8} />
-            <path d="M 734 88 L 764 88" fill="none" stroke="#64748b" strokeWidth={1.6} strokeDasharray="4 3" />
+          </>
+        }
+      >
+        <div className="overflow-x-auto">
+          <svg ref={dagSvgRef} viewBox="0 0 932 176" className="w-full min-w-[740px] h-auto bg-white">
+            <path d="M 174 88 C 190 88, 190 42, 204 42" fill="none" stroke={EDITORIAL_PALETTE.spineSlate} strokeWidth={1.6} />
+            <path d="M 174 88 C 190 88, 190 134, 204 134" fill="none" stroke={EDITORIAL_PALETTE.spineSlate} strokeWidth={1.6} />
+            <path d="M 370 42 C 385 42, 385 88, 400 88" fill="none" stroke={EDITORIAL_PALETTE.prussian} strokeWidth={1.8} />
+            <path d="M 370 134 C 385 134, 385 88, 400 88" fill="none" stroke={EDITORIAL_PALETTE.prussian} strokeWidth={1.8} />
+            <path d="M 558 88 L 588 88" fill="none" stroke={EDITORIAL_PALETTE.teal} strokeWidth={1.8} />
+            <path
+              d="M 734 88 L 764 88"
+              fill="none"
+              stroke={EDITORIAL_PALETTE.ruleGold}
+              strokeWidth={1.6}
+              strokeDasharray="4 3"
+            />
 
             {dagNodes.map((node) => {
               const isSelected = activeFile.id === node.targetFile;
@@ -184,38 +233,51 @@ export function PipelineExportView({
                     y={node.y}
                     width={node.w}
                     height={52}
-                    rx={6}
-                    fill={isSelected ? '#f0fdfa' : '#ffffff'}
-                    stroke={isSelected ? '#0f766e' : '#cbd5e1'}
-                    strokeWidth={isSelected ? 1.8 : 1.2}
+                    rx={5}
+                    fill={isSelected ? '#eef4f8' : EDITORIAL_PALETTE.ivory}
+                    stroke={isSelected ? EDITORIAL_PALETTE.prussian : EDITORIAL_PALETTE.ivoryBorder}
+                    strokeWidth={isSelected ? 1.8 : 1.1}
                   />
-                  <text x={node.x + 11} y={node.y + 22} fill="#0f172a" fontSize={11} fontWeight={600}>
+                  <text
+                    x={node.x + 11}
+                    y={node.y + 22}
+                    fill={EDITORIAL_PALETTE.ink}
+                    fontSize={11}
+                    fontWeight={700}
+                    fontFamily="Georgia, serif"
+                  >
                     {node.title}
                   </text>
-                  <text x={node.x + 11} y={node.y + 39} fill="#64748b" fontSize={9.5} fontFamily="monospace">
+                  <text
+                    x={node.x + 11}
+                    y={node.y + 39}
+                    fill={EDITORIAL_PALETTE.subtitle}
+                    fontSize={9.5}
+                    fontFamily="ui-monospace, monospace"
+                  >
                     {node.subtitle}
                   </text>
                 </g>
               );
             })}
           </svg>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-[#64748b] mt-1.5">
             Click any stage node to inspect the corresponding production script, container capsule, or GitHub Actions CI workflow below.
           </p>
         </div>
-      </div>
+      </EditorialFigureFrame>
 
       {/* Browser RK4 vs. Frozen Python SciPy RK45 Golden Parity Suite */}
-      <div className="bg-white border border-slate-200 rounded-md p-6 space-y-4">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-[var(--ink-muted)]">
               Cross-Language Numerical Verification · Browser RK4 vs. Frozen SciPy RK45 Reference
             </p>
-            <h3 className="font-display text-lg font-semibold text-slate-900 mt-0.5">
+            <h3 className="font-display text-lg font-semibold text-[var(--ink-primary)] mt-0.5">
               Browser RK4 vs. Python SciPy RK45 Parity Suite
             </h3>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
               Compares live 4-stage RK4 browser integrations across 3 canonical regimes against frozen SciPy `solve_ivp(method=&quot;RK45&quot;, rtol=1e-7)` golden checkpoints (tolerance |Diff| &lt; 0.005, repeat diff &lt; 10⁻¹², exact regime match).
             </p>
           </div>
@@ -224,7 +286,7 @@ export function PipelineExportView({
             {allParityPassed !== null && (
               <span
                 className={`text-xs font-mono font-semibold ${
-                  allParityPassed ? 'text-teal-800' : 'text-rose-800'
+                  allParityPassed ? 'text-emerald-700 dark:text-emerald-400' : 'text-[var(--accent-red-ink)]'
                 }`}
               >
                 {allParityPassed ? '● 3/3 SciPy Checkpoints Matched' : '▲ Parity Check Failed'}
@@ -233,19 +295,19 @@ export function PipelineExportView({
             <button
               type="button"
               onClick={handleRunParity}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[var(--accent-red)] hover:bg-[var(--accent-red-hover)] rounded-md transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Play className="w-3.5 h-3.5 text-teal-800" />
+              <Play className="w-3.5 h-3.5" />
               {parityResults ? 'Re-Run Parity Suite' : 'Run SciPy Parity Suite'}
             </button>
           </div>
         </div>
 
         {parityResults && (
-          <div className="overflow-x-auto pt-2 border-t border-slate-100">
+          <div className="overflow-x-auto pt-2 border-t border-[var(--border-subtle)]">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
+                <tr className="border-b border-[var(--border-strong)] text-[var(--ink-muted)]">
                   <th className="py-2 pr-3 font-medium">Canonical Checkpoint</th>
                   <th className="py-2 px-3 font-medium text-right">SciPy RK45 Ref</th>
                   <th className="py-2 px-3 font-medium text-right">Browser RK4</th>
@@ -255,24 +317,24 @@ export function PipelineExportView({
                   <th className="py-2 pl-3 font-medium text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+              <tbody className="divide-y divide-[var(--border-subtle)] font-mono tabular-nums">
                 {parityResults.map((row) => (
-                  <tr key={row.name} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 pr-3 font-sans font-semibold text-slate-900">{row.name}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-700">{row.scipyReferenceRatio.toFixed(4)}</td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-900">
+                  <tr key={row.name} className="hover:bg-[var(--bg-surface-muted)]/50">
+                    <td className="py-2.5 pr-3 font-sans font-semibold text-[var(--ink-primary)]">{row.name}</td>
+                    <td className="py-2.5 px-3 text-right text-[var(--ink-secondary)]">{row.scipyReferenceRatio.toFixed(4)}</td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-[var(--ink-primary)]">
                       {row.computedRatio.toFixed(4)}
                     </td>
-                    <td className="py-2.5 px-3 text-right text-slate-600">{row.absError.toFixed(5)}</td>
-                    <td className="py-2.5 px-3 text-slate-700">
+                    <td className="py-2.5 px-3 text-right text-[var(--ink-secondary)]">{row.absError.toFixed(5)}</td>
+                    <td className="py-2.5 px-3 text-[var(--ink-secondary)]">
                       {row.regimeMatch ? `✓ ${row.computedRegime}` : `✗ ${row.computedRegime}`}
                     </td>
-                    <td className="py-2.5 px-3 text-right text-slate-500">{row.runtimeMs.toFixed(1)} ms</td>
+                    <td className="py-2.5 px-3 text-right text-[var(--ink-muted)]">{row.runtimeMs.toFixed(1)} ms</td>
                     <td className="py-2.5 pl-3 text-right font-sans font-medium whitespace-nowrap">
                       {row.passed ? (
-                        <span className="text-teal-800">● Passed</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">● Passed</span>
                       ) : (
-                        <span className="text-rose-800">▲ Failed</span>
+                        <span className="text-[var(--accent-red-ink)]">▲ Failed</span>
                       )}
                     </td>
                   </tr>
@@ -285,12 +347,12 @@ export function PipelineExportView({
 
       {/* Tabbed Reproducible Codebase Explorer */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col h-full">
-          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70">
-            <p className="text-xs font-semibold text-slate-900">Repository Files ({bundle.files.length})</p>
-            <p className="text-[11px] font-mono text-slate-500 mt-0.5">{modelId}_pipeline/</p>
+        <aside className="lg:col-span-4 xl:col-span-3 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md overflow-hidden flex flex-col h-full">
+          <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]">
+            <p className="text-xs font-semibold text-[var(--ink-primary)]">Repository Files ({bundle.files.length})</p>
+            <p className="text-[11px] font-mono text-[var(--ink-muted)] mt-0.5">{modelId}_pipeline/</p>
           </div>
-          <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
+          <div className="divide-y divide-[var(--border-subtle)] max-h-[640px] overflow-y-auto">
             {bundle.files.map((file) => {
               const isSelected = file.id === activeFile.id;
               return (
@@ -299,38 +361,40 @@ export function PipelineExportView({
                   type="button"
                   onClick={() => setActiveFileId(file.id)}
                   className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
-                    isSelected ? 'bg-teal-50/70' : 'hover:bg-slate-50'
+                    isSelected
+                      ? 'bg-[var(--accent-red-soft)] border-l-2 border-l-[var(--accent-red)]'
+                      : 'hover:bg-[var(--bg-surface-muted)]/60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-slate-900 truncate">
-                      <FileCode2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[var(--ink-primary)] truncate">
+                      <FileCode2 className="w-3.5 h-3.5 text-[var(--accent-red-ink)] shrink-0" />
                       {file.filename}
                     </span>
-                    <span className="text-[11px] text-slate-500 shrink-0">{file.stage}</span>
+                    <span className="text-[11px] text-[var(--ink-muted)] shrink-0">{file.stage}</span>
                   </div>
-                  <p className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">{file.path}</p>
+                  <p className="text-[11px] font-mono text-[var(--ink-muted)] mt-0.5 truncate">{file.path}</p>
                 </button>
               );
             })}
           </div>
         </aside>
 
-        <div className="lg:col-span-8 xl:col-span-9 bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col h-full">
-          <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="lg:col-span-8 xl:col-span-9 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md overflow-hidden flex flex-col h-full">
+          <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <p className="text-xs font-mono font-semibold text-slate-900">{activeFile.path}</p>
-              <p className="text-xs text-slate-600 mt-0.5">{activeFile.summary}</p>
+              <p className="text-xs font-mono font-semibold text-[var(--ink-primary)]">{activeFile.path}</p>
+              <p className="text-xs text-[var(--ink-secondary)] mt-0.5">{activeFile.summary}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => handleCopy(activeFile)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] bg-[var(--bg-surface)] border border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] rounded transition-colors cursor-pointer whitespace-nowrap"
               >
                 {copiedId === activeFile.id ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-teal-700" />
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
                     Copied
                   </>
                 ) : (
@@ -343,7 +407,7 @@ export function PipelineExportView({
               <button
                 type="button"
                 onClick={() => downloadTextFile(activeFile.filename, activeFile.content)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[var(--accent-red)] hover:bg-[var(--accent-red-hover)] rounded transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download

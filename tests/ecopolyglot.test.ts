@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeSchemaFingerprint, generatePolyglotBundle, NEE_MODELS } from '../src/data/neeModels';
+import { WORKBENCH_CITATION } from '../src/data/reproducibilityExtras';
 import { computeHysteresisSweep } from '../src/engine/eetArOdeCore';
 import { runGoldenParitySuite } from '../src/engine/parityCheck';
 import {
@@ -7,9 +8,16 @@ import {
   runNonEqBefSimulation,
   runTelecouplingSimulation,
 } from '../src/engine/simulations';
+import {
+  computeModelLocalSensitivity,
+  runMultiModelSweep,
+  runStochasticEnsemble,
+} from '../src/engine/stochasticAndSensitivity';
 import { ModelId } from '../src/types/models';
 import {
   auditDatasetAgainstContract,
+  estimatePanelIrfFromRawCsv,
+  generateSampleRawEcologicalPanelCsv,
   parseDelimitedText,
   parseEmpiricalIrfUpload,
 } from '../src/utils/csvParser';
@@ -205,5 +213,55 @@ describe('EcoPolyglot Scientific & Reproducibility Suite', () => {
       isEmpiricalVerified: false,
     });
     expect(sdBlob.size).toBeGreaterThan(500);
+  });
+
+  it('computes deterministic Monte Carlo uncertainty ribbons and ±15% sensitivity across all 3 models', () => {
+    const models: ModelId[] = ['eet-ar', 'telecoupling', 'non-eq-bef'];
+    for (const id of models) {
+      const defaults: Record<string, number> = {};
+      NEE_MODELS[id].parameters.forEach((p) => {
+        defaults[p.key] = p.defaultValue;
+      });
+      const ens1 = runStochasticEnsemble(id, defaults, 0.18, 8);
+      const ens2 = runStochasticEnsemble(id, defaults, 0.18, 8);
+      expect(ens1).toEqual(ens2);
+      expect(ens1.series.length).toBeGreaterThan(50);
+      for (const pt of ens1.series) {
+        expect(pt.p10).toBeLessThanOrEqual(pt.p50 + 1e-6);
+        expect(pt.p50).toBeLessThanOrEqual(pt.p90 + 1e-6);
+      }
+
+      const sens = computeModelLocalSensitivity(id, defaults);
+      expect(sens.length).toBe(5);
+      expect(sens[0].swing).toBeGreaterThanOrEqual(sens[4].swing);
+    }
+
+    const sweep = runMultiModelSweep(
+      'telecoupling',
+      'governanceBuffer',
+      'demandElasticity',
+      [0.2, 0.7],
+      [0.4, 0.9],
+      { corridorConnectivity: 0.7, migratorySensitivity: 0.6, displacementShare: 0.6 }
+    );
+    expect(sweep.length).toBe(4);
+  }, 15000);
+
+  it('estimates live two-way FE Local Projections (LP-DiD) event study from raw ecological panel CSV', () => {
+    const rawCsv = generateSampleRawEcologicalPanelCsv();
+    const res = estimatePanelIrfFromRawCsv(rawCsv, 'biotime_raw_18site_panel.csv');
+    expect(res.source).toBe('empirical');
+    expect(res.seriesOverride?.length).toBe(10);
+    const ref = res.seriesOverride?.find((p) => p.period === -1);
+    const impact = res.seriesOverride?.find((p) => p.period === 1);
+    expect(ref?.estimate).toBe(0);
+    expect(impact?.estimate).toBeLessThan(-0.1);
+    expect(res.attOverride?.att).toBeLessThan(-0.1);
+  });
+
+  it('exposes the exact canonical Zenodo software citation string', () => {
+    expect(WORKBENCH_CITATION).toBe(
+      'Sarkodie, S. A. (2026). EcoPolyglot: Cross-Scale Eco-Evolutionary Modeling Workbench (Version v1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25459318'
+    );
   });
 });

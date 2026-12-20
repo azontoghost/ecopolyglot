@@ -87,19 +87,19 @@ export function GuidedTourBar({ activeStepIdx, onSelectStep, onClose }: GuidedTo
   const isLast = activeStepIdx >= REVIEWER_TOUR_STEPS.length - 1;
 
   return (
-    <div className="bg-teal-950 text-white rounded-md p-4 border border-teal-800 shadow-xs">
+    <div className="bg-[#161616] text-[#f5f3ef] rounded-md p-4 border border-[#dc2626]/45 shadow-sm">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1 max-w-3xl">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-teal-200">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#f87171]">
             <Compass className="w-3.5 h-3.5" />
             <span>
               INTERACTIVE GUIDED TOUR · STEP {activeStepIdx + 1} / {REVIEWER_TOUR_STEPS.length}
             </span>
-            <span className="text-teal-400">·</span>
-            <span>{step.hypothesis}</span>
+            <span className="text-neutral-500">·</span>
+            <span className="text-neutral-300">{step.hypothesis}</span>
           </div>
-          <p className="text-sm font-semibold text-white">{step.title}</p>
-          <p className="text-xs text-teal-100/90 leading-relaxed">{step.summary}</p>
+          <p className="font-display text-base font-semibold text-white">{step.title}</p>
+          <p className="text-xs text-neutral-300 leading-relaxed">{step.summary}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -110,8 +110,8 @@ export function GuidedTourBar({ activeStepIdx, onSelectStep, onClose }: GuidedTo
               onClick={() => onSelectStep(idx)}
               className={`w-7 h-7 text-xs font-mono rounded transition-colors cursor-pointer ${
                 idx === activeStepIdx
-                  ? 'bg-white text-teal-950 font-semibold'
-                  : 'bg-teal-900 text-teal-200 hover:bg-teal-800'
+                  ? 'bg-[#dc2626] text-white font-semibold'
+                  : 'bg-[#262626] text-neutral-300 hover:bg-[#333333]'
               }`}
               title={s.title}
             >
@@ -122,7 +122,7 @@ export function GuidedTourBar({ activeStepIdx, onSelectStep, onClose }: GuidedTo
             <button
               type="button"
               onClick={() => onSelectStep(activeStepIdx + 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-500 text-white rounded cursor-pointer ml-1"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#dc2626] hover:bg-[#ef4444] text-white rounded cursor-pointer ml-1 transition-colors"
             >
               Next
               <ArrowRight className="w-3.5 h-3.5" />
@@ -132,7 +132,7 @@ export function GuidedTourBar({ activeStepIdx, onSelectStep, onClose }: GuidedTo
             type="button"
             onClick={onClose}
             aria-label="Close guided tour"
-            className="p-1.5 text-teal-300 hover:text-white cursor-pointer"
+            className="p-1.5 text-neutral-400 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

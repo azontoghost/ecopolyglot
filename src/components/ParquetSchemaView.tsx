@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, FileSpreadsheet, Lock, Plus, Trash2, Unlock, Upload } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Download, FileSpreadsheet, Lock, Plus, Trash2, Unlock, Upload } from 'lucide-react';
 import { NEE_MODELS } from '../data/neeModels';
-import { EetArResult, ModelId, ParquetColumn } from '../types/models';
+import { EetArResult, EmpiricalUploadState, ModelId, ParquetColumn } from '../types/models';
 import {
   auditDatasetAgainstContract,
+  estimatePanelIrfFromRawCsv,
   FullByodAuditReport,
+  generateSampleRawEcologicalPanelCsv,
   generateSanitizedCsv,
 } from '../utils/csvParser';
 
@@ -17,6 +19,7 @@ interface ParquetSchemaViewProps {
   onAddColumn: (col: ParquetColumn) => void;
   onRemoveColumn: (name: string) => void;
   eetArResult: EetArResult;
+  onPushEmpiricalIrf?: (state: EmpiricalUploadState) => void;
 }
 
 const ARROW_TO_LANG: Record<string, { rType: string; stataType: string }> = {
@@ -66,6 +69,7 @@ export function ParquetSchemaView({
   onAddColumn,
   onRemoveColumn,
   eetArResult,
+  onPushEmpiricalIrf,
 }: ParquetSchemaViewProps) {
   const spec = NEE_MODELS[modelId];
   const [roleFilter, setRoleFilter] = useState<'all' | ParquetColumn['role']>('all');
@@ -82,6 +86,7 @@ export function ParquetSchemaView({
   // BYOD CSV/TSV Validator state (RFC-4180 full-row audit)
   const [auditReport, setAuditReport] = useState<FullByodAuditReport | null>(null);
   const [uploadedRawText, setUploadedRawText] = useState<string>('');
+  const [lpError, setLpError] = useState<string>('');
   const [copiedCast, setCopiedCast] = useState<boolean>(false);
   const [copiedPolyglot, setCopiedPolyglot] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -93,8 +98,24 @@ export function ParquetSchemaView({
   );
 
   const handleRunAudit = (text: string, filename: string) => {
+    setLpError('');
     setUploadedRawText(text);
     setAuditReport(auditDatasetAgainstContract(text, filename, columns));
+  };
+
+  const handleEstimateAndOpenCausal = () => {
+    if (!uploadedRawText || !auditReport || !onPushEmpiricalIrf) return;
+    setLpError('');
+    try {
+      const estimated = estimatePanelIrfFromRawCsv(uploadedRawText, auditReport.filename);
+      onPushEmpiricalIrf(estimated);
+    } catch (err) {
+      setLpError(
+        err instanceof Error
+          ? err.message
+          : 'Could not estimate LP-DiD from this CSV. Ensure site_id, year, log_abund, and d_compound columns are present.'
+      );
+    }
   };
 
   const handleFileRead = (file: File) => {
@@ -270,22 +291,22 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
   return (
     <div className="max-w-[1440px] mx-auto px-6 py-6 space-y-6">
       {/* Contract Header & Lock Bar */}
-      <div className="bg-white border border-slate-200 rounded-md p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-100">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
           <div>
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-[var(--ink-muted)]">
               Single Source of Truth · Apache Parquet v2.6 (Snappy / ZSTD) · {columns.length} columns
             </p>
-            <h2 className="font-display text-xl font-semibold text-slate-900 mt-1">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)] mt-1">
               Canonical Parquet Contract ({modelId === 'eet-ar' ? '04_panel_analysis_ready.parquet' : `${modelId}_panel.parquet`})
             </h2>
-            <p className="text-xs text-slate-600 mt-1">
+            <p className="text-xs text-[var(--ink-secondary)] mt-1">
               Storing categorical identifiers as typed integer codes alongside lookup tables eliminates Stata string/missing-value drift across Python, R, and Stata.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <span className="font-mono text-xs text-slate-700 pr-2 border-r border-slate-200">
+            <span className="font-mono text-xs text-[var(--ink-secondary)] pr-2 border-r border-[var(--border-strong)]">
               {schemaLocked ? '● Locked' : '▲ Unlocked'} · {schemaHash}
             </span>
             <button
@@ -293,8 +314,8 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
               onClick={onToggleLock}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
                 schemaLocked
-                  ? 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
-                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)] border-[var(--ink-primary)]'
+                  : 'bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)]'
               }`}
             >
               {schemaLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
@@ -304,7 +325,7 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
               type="button"
               disabled={schemaLocked}
               onClick={() => setShowAddForm((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--ink-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Column
@@ -312,7 +333,7 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
             <button
               type="button"
               onClick={handleDownloadContract}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-teal-800 text-white hover:bg-teal-900 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-[var(--accent-red)] text-white hover:bg-[var(--accent-red-hover)] transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               Export JSON
@@ -322,20 +343,23 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
 
         {/* Add Custom Column Inline Form */}
         {showAddForm && !schemaLocked && (
-          <form onSubmit={handleAddSubmit} className="my-4 p-4 bg-slate-50 border border-slate-200 rounded space-y-3">
-            <p className="text-xs font-semibold text-slate-900">Add Harmonized Column to Contract</p>
+          <form
+            onSubmit={handleAddSubmit}
+            className="my-4 p-4 bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] rounded space-y-3"
+          >
+            <p className="text-xs font-semibold text-[var(--ink-primary)]">Add Harmonized Column to Contract</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <input
                 type="text"
                 placeholder="column_name (snake_case)"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded"
+                className="px-2.5 py-1.5 text-xs font-mono bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] rounded"
               />
               <select
                 value={newArrowType}
                 onChange={(e) => setNewArrowType(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded"
+                className="px-2.5 py-1.5 text-xs font-mono bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] rounded"
               >
                 {Object.keys(ARROW_TO_LANG).map((t) => (
                   <option key={t} value={t}>
@@ -348,12 +372,12 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                 placeholder="Physical unit (e.g. °C, km)"
                 value={newUnit}
                 onChange={(e) => setNewUnit(e.target.value)}
-                className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                className="px-2.5 py-1.5 text-xs bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] rounded"
               />
               <select
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as ParquetColumn['role'])}
-                className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                className="px-2.5 py-1.5 text-xs bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] rounded"
               >
                 <option value="join_key">Join Key</option>
                 <option value="state_var">State Variable</option>
@@ -363,7 +387,7 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
               <select
                 value={newOwner}
                 onChange={(e) => setNewOwner(e.target.value as ParquetColumn['owner'])}
-                className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                className="px-2.5 py-1.5 text-xs bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] rounded"
               >
                 <option value="Python">Owner: Python</option>
                 <option value="Stata">Owner: Stata</option>
@@ -377,31 +401,31 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                 placeholder="Scientific definition and provenance"
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                className="flex-1 px-2.5 py-1.5 text-xs bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] rounded"
               />
               <div className="flex items-center gap-2">
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-teal-800 hover:bg-teal-900 rounded cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-[var(--accent-red)] hover:bg-[var(--accent-red-hover)] rounded cursor-pointer"
                 >
                   Append Field
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAddForm(false)}
-                  className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
                   Cancel
                 </button>
               </div>
             </div>
-            {formError && <p className="text-xs text-rose-700">{formError}</p>}
+            {formError && <p className="text-xs text-[var(--accent-red-ink)]">{formError}</p>}
           </form>
         )}
 
         {/* Role Filter Bar */}
         <div className="py-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--bg-surface-muted)] rounded-md">
             {(
               [
                 { id: 'all', label: 'All Columns' },
@@ -416,14 +440,16 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                 type="button"
                 onClick={() => setRoleFilter(f.id)}
                 className={`px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                  roleFilter === f.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  roleFilter === f.id
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
                 {f.label}
               </button>
             ))}
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--ink-muted)]">
             Showing {filteredCols.length} of {columns.length} fields · {spec.shortTitle}
           </p>
         </div>
@@ -432,7 +458,7 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-y border-slate-200 bg-slate-50/70 text-slate-500">
+              <tr className="border-y border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--ink-muted)]">
                 <th className="py-2.5 px-3 font-medium">Column</th>
                 <th className="py-2.5 px-3 font-medium">Python / Arrow</th>
                 <th className="py-2.5 px-3 font-medium">R (arrow)</th>
@@ -443,28 +469,32 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                 {!schemaLocked && <th className="py-2.5 px-2 font-medium text-right">Action</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--border-subtle)]">
               {filteredCols.map((col) => (
-                <tr key={col.name} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                <tr key={col.name} className="hover:bg-[var(--bg-surface-muted)]/50 transition-colors">
+                  <td className="py-2.5 px-3 font-mono font-semibold text-[var(--ink-primary)] whitespace-nowrap">
                     {col.name}
                     {col.role === 'join_key' && (
-                      <span className="ml-1.5 text-[10px] font-sans font-normal text-teal-800">PK</span>
+                      <span className="ml-1.5 text-[10px] font-sans font-semibold text-[var(--accent-red-ink)]">
+                        PK
+                      </span>
                     )}
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-teal-900 whitespace-nowrap">{col.arrowType}</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">{col.rType}</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">{col.stataType}</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">{col.unit}</td>
-                  <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">{col.owner}</td>
-                  <td className="py-2.5 px-3 text-slate-600 max-w-md">{col.description}</td>
+                  <td className="py-2.5 px-3 font-mono text-[var(--accent-red-ink)] whitespace-nowrap">
+                    {col.arrowType}
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-[var(--ink-primary)] whitespace-nowrap">{col.rType}</td>
+                  <td className="py-2.5 px-3 font-mono text-[var(--ink-primary)] whitespace-nowrap">{col.stataType}</td>
+                  <td className="py-2.5 px-3 font-mono text-[var(--ink-muted)] whitespace-nowrap">{col.unit}</td>
+                  <td className="py-2.5 px-3 text-[var(--ink-secondary)] whitespace-nowrap">{col.owner}</td>
+                  <td className="py-2.5 px-3 text-[var(--ink-secondary)] max-w-md">{col.description}</td>
                   {!schemaLocked && (
                     <td className="py-2.5 px-2 text-right">
                       {col.role !== 'join_key' && (
                         <button
                           type="button"
                           onClick={() => onRemoveColumn(col.name)}
-                          className="p-1 text-slate-400 hover:text-rose-700 transition-colors cursor-pointer"
+                          className="p-1 text-[var(--ink-muted)] hover:text-[var(--accent-red-ink)] transition-colors cursor-pointer"
                           title={`Remove ${col.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -480,21 +510,33 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
       </div>
 
       {/* Client-Side BYOD CSV/TSV Contract Validator */}
-      <div className="bg-white border border-slate-200 rounded-md p-6 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-4 border-b border-slate-100">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md p-6 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
           <div>
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-[var(--ink-muted)]">
               Zero-Upload Client-Side Schema Audit · PyArrow &amp; Stata 18+ Compliance
             </p>
-            <h3 className="font-display text-lg font-semibold text-slate-900 mt-0.5">
+            <h3 className="font-display text-lg font-semibold text-[var(--ink-primary)] mt-0.5">
               Bring-Your-Own-Data (BYOD) CSV / TSV Contract Validator
             </h3>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
               Drop any local BioTIME, NEON, or custom ecological CSV/TSV file to verify column presence, Arrow type compatibility, and Stata integer-key compliance entirely in your browser.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                handleRunAudit(
+                  generateSampleRawEcologicalPanelCsv(),
+                  'biotime_raw_18site_panel.csv'
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] bg-[var(--bg-surface-elevated)] hover:bg-[var(--bg-surface-muted)] border border-[var(--border-strong)] rounded cursor-pointer whitespace-nowrap transition-colors"
+            >
+              Load 18-Site Panel Demo
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -509,7 +551,7 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                   'biotime_neon_alias_export.csv'
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] bg-[var(--bg-surface-elevated)] hover:bg-[var(--bg-surface-muted)] border border-[var(--border-strong)] rounded cursor-pointer whitespace-nowrap transition-colors"
             >
               Load BioTIME Alias Demo
             </button>
@@ -518,7 +560,7 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
               onClick={() =>
                 handleRunAudit(buildSampleCsv(columns, false), `sample_biotime_${modelId}.csv`)
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50/70 hover:bg-teal-100 border border-teal-200 rounded cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[var(--accent-red)] hover:bg-[var(--accent-red-hover)] rounded cursor-pointer whitespace-nowrap transition-colors"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               Load Valid Sample CSV
@@ -528,7 +570,7 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
               onClick={() =>
                 handleRunAudit(buildSampleCsv(columns, true), `faulty_field_export_${modelId}.csv`)
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--accent-red-ink)] bg-[var(--accent-red-soft)] hover:bg-[var(--accent-red)] hover:text-white border border-[var(--accent-red-border)] rounded cursor-pointer whitespace-nowrap transition-colors"
             >
               Load Faulty CSV Demo
             </button>
@@ -546,8 +588,8 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
           onClick={() => fileInputRef.current?.click()}
           className={`border border-dashed rounded-md px-5 py-6 text-center transition-colors cursor-pointer ${
             isDragging
-              ? 'border-teal-700 bg-teal-50/50'
-              : 'border-slate-300 bg-slate-50/50 hover:border-slate-400'
+              ? 'border-[var(--accent-red)] bg-[var(--accent-red-soft)]'
+              : 'border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--accent-red)]'
           }`}
         >
           <input
@@ -560,11 +602,11 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
               if (f) handleFileRead(f);
             }}
           />
-          <Upload className="w-5 h-5 text-slate-400 mx-auto mb-2" />
-          <p className="text-xs font-medium text-slate-800">
+          <Upload className="w-5 h-5 text-[var(--ink-muted)] mx-auto mb-2" />
+          <p className="text-xs font-medium text-[var(--ink-primary)]">
             Drop a CSV or TSV file here, or click to select from disk
           </p>
-          <p className="text-[11px] text-slate-500 mt-1">
+          <p className="text-[11px] text-[var(--ink-secondary)] mt-1">
             RFC-4180 client-side parser scanning 100% of rows in memory for Arrow physical types, null rates, and numeric bounds — zero server upload
           </p>
         </div>
@@ -572,25 +614,35 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
         {/* Audit Report Output */}
         {auditReport && auditSummary && (
           <div className="space-y-3 pt-2">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded border border-slate-200 bg-slate-50/70 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-xs">
               <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
-                <span className="font-semibold text-slate-900">{auditReport.filename}</span>
-                <span className="text-slate-500">
+                <span className="font-semibold text-[var(--ink-primary)]">{auditReport.filename}</span>
+                <span className="text-[var(--ink-muted)]">
                   {auditReport.rowCount.toLocaleString()} rows scanned · {auditReport.columnCount} cols · {auditReport.delimiterLabel}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums font-medium">
-                <span className="text-teal-800">● {auditSummary.matched} Matched</span>
-                <span className={auditSummary.mismatch > 0 ? 'text-amber-800' : 'text-slate-400'}>
+                <span className="text-emerald-700 dark:text-emerald-400">● {auditSummary.matched} Matched</span>
+                <span className={auditSummary.mismatch > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--ink-muted)]'}>
                   ◆ {auditSummary.mismatch} Type Mismatch
                 </span>
-                <span className={auditSummary.missing > 0 ? 'text-rose-800' : 'text-slate-400'}>
+                <span className={auditSummary.missing > 0 ? 'text-[var(--accent-red-ink)]' : 'text-[var(--ink-muted)]'}>
                   ▲ {auditSummary.missing} Missing
                 </span>
+                {onPushEmpiricalIrf && (
+                  <button
+                    type="button"
+                    onClick={handleEstimateAndOpenCausal}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-sans font-semibold text-white bg-[#1d4e89] hover:bg-[#163d6b] rounded cursor-pointer"
+                  >
+                    Estimate Live LP-DiD &amp; Plot
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleDownloadSanitizedCsv}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-sans font-medium text-white bg-teal-800 hover:bg-teal-900 rounded cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-sans font-medium text-white bg-[var(--accent-red)] hover:bg-[var(--accent-red-hover)] rounded cursor-pointer"
                 >
                   <Download className="w-3 h-3" />
                   Download Sanitized Schema-Aligned CSV
@@ -598,33 +650,39 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                 <button
                   type="button"
                   onClick={handleCopyPyarrow}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-sans font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-sans font-medium text-[var(--ink-primary)] bg-[var(--bg-surface)] border border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] rounded cursor-pointer"
                 >
-                  {copiedCast ? <Check className="w-3 h-3 text-teal-700" /> : <Copy className="w-3 h-3" />}
+                  {copiedCast ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                   {copiedCast ? 'Copied PyArrow Cast' : 'Copy PyArrow Cast'}
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyPreWired}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-sans font-medium text-teal-900 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-sans font-medium text-[var(--accent-red-ink)] bg-[var(--accent-red-soft)] border border-[var(--accent-red-border)] hover:bg-[var(--accent-red)] hover:text-white rounded cursor-pointer"
                 >
-                  {copiedPolyglot ? <Check className="w-3 h-3 text-teal-700" /> : <Copy className="w-3 h-3" />}
+                  {copiedPolyglot ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                   {copiedPolyglot ? 'Copied R/Stata Script' : 'Copy Pre-Wired R/Stata'}
                 </button>
               </div>
             </div>
 
+            {lpError && (
+              <p className="text-xs text-[var(--accent-red-ink)] bg-[var(--accent-red-soft)] border border-[var(--accent-red-border)] rounded px-3 py-2">
+                {lpError}
+              </p>
+            )}
+
             {auditReport.extraColumns.length > 0 && (
-              <p className="text-[11px] text-slate-600">
+              <p className="text-[11px] text-[var(--ink-secondary)]">
                 Extra columns detected outside contract (dropped in sanitized export):{' '}
-                <span className="font-mono text-slate-800">{auditReport.extraColumns.join(', ')}</span>
+                <span className="font-mono text-[var(--ink-primary)]">{auditReport.extraColumns.join(', ')}</span>
               </p>
             )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-y border-slate-200 bg-slate-50/60 text-slate-500">
+                  <tr className="border-y border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--ink-muted)]">
                     <th className="py-2 px-3 font-medium">Contract Column</th>
                     <th className="py-2 px-3 font-medium">Expected Arrow</th>
                     <th className="py-2 px-3 font-medium">Detected Type</th>
@@ -634,24 +692,24 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                     <th className="py-2 px-3 font-medium">Remediation Guidance</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--border-subtle)]">
                   {auditReport.rows.map((r) => (
-                    <tr key={r.expectedName} className="hover:bg-slate-50/70">
-                      <td className="py-2 px-3 font-mono font-semibold text-slate-900">{r.expectedName}</td>
-                      <td className="py-2 px-3 font-mono text-slate-700">{r.expectedArrow}</td>
-                      <td className="py-2 px-3 font-mono text-slate-700">{r.inferredArrow}</td>
-                      <td className="py-2 px-3 font-mono tabular-nums text-right text-slate-600">
+                    <tr key={r.expectedName} className="hover:bg-[var(--bg-surface-muted)]/50">
+                      <td className="py-2 px-3 font-mono font-semibold text-[var(--ink-primary)]">{r.expectedName}</td>
+                      <td className="py-2 px-3 font-mono text-[var(--ink-secondary)]">{r.expectedArrow}</td>
+                      <td className="py-2 px-3 font-mono text-[var(--ink-secondary)]">{r.inferredArrow}</td>
+                      <td className="py-2 px-3 font-mono tabular-nums text-right text-[var(--ink-secondary)]">
                         {r.nullCount} ({r.nullPct}%)
                       </td>
-                      <td className="py-2 px-3 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                      <td className="py-2 px-3 font-mono tabular-nums text-[var(--ink-muted)] whitespace-nowrap">
                         {r.numericStats ? `[${r.numericStats.min}, ${r.numericStats.max}] · μ=${r.numericStats.mean}` : '—'}
                       </td>
                       <td className="py-2 px-3 font-medium whitespace-nowrap">
-                        {r.status === 'matched' && <span className="text-teal-800">● Matched</span>}
-                        {r.status === 'mismatch' && <span className="text-amber-800">◆ Type Mismatch</span>}
-                        {r.status === 'missing' && <span className="text-rose-800">▲ Missing</span>}
+                        {r.status === 'matched' && <span className="text-emerald-700 dark:text-emerald-400">● Matched</span>}
+                        {r.status === 'mismatch' && <span className="text-amber-600 dark:text-amber-400">◆ Type Mismatch</span>}
+                        {r.status === 'missing' && <span className="text-[var(--accent-red-ink)]">▲ Missing</span>}
                       </td>
-                      <td className="py-2 px-3 text-slate-600">{r.guidance}</td>
+                      <td className="py-2 px-3 text-[var(--ink-secondary)]">{r.guidance}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -662,23 +720,23 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
       </div>
 
       {/* Live Parquet Row Preview */}
-      <div className="bg-white border border-slate-200 rounded-md p-6">
-        <div className="pb-3 border-b border-slate-100 flex flex-wrap items-baseline justify-between gap-2">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-md p-6">
+        <div className="pb-3 border-b border-[var(--border-subtle)] flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
               Live Simulated Parquet Row Preview (Head 5)
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
               Generated directly from active simulation state verifying precision alignment before disk serialization
             </p>
           </div>
-          <span className="text-xs font-mono text-slate-500">compression = snappy · zero-copy Arrow</span>
+          <span className="text-xs font-mono text-[var(--ink-muted)]">compression = snappy · zero-copy Arrow</span>
         </div>
 
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs font-mono tabular-nums">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
+              <tr className="border-b border-[var(--border-strong)] text-[var(--ink-muted)]">
                 {Object.keys(previewRows[0] ?? {}).map((k) => (
                   <th key={k} className="py-2 px-3 font-medium whitespace-nowrap">
                     {k}
@@ -686,9 +744,9 @@ reghdfe d_${yCol} ${treatCol}, absorb(${siteCol} ${yearCol}) vce(cluster ${siteC
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-800">
+            <tbody className="divide-y divide-[var(--border-subtle)] text-[var(--ink-primary)]">
               {previewRows.map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-50">
+                <tr key={idx} className="hover:bg-[var(--bg-surface-muted)]/50">
                   {Object.values(row).map((val, cIdx) => (
                     <td key={cIdx} className="py-2 px-3 whitespace-nowrap">
                       {String(val)}

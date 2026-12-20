@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import { ConceptSelector } from './components/ConceptSelector';
 import { MechanisticSimulator } from './components/MechanisticSimulator';
 import { TopBar } from './components/TopBar';
@@ -16,6 +17,7 @@ const PipelineExportView = lazy(() =>
   import('./components/PipelineExportView').then((m) => ({ default: m.PipelineExportView }))
 );
 import { computeSchemaFingerprint, generatePolyglotBundle, NEE_MODELS } from './data/neeModels';
+import { WORKBENCH_CITATION } from './data/reproducibilityExtras';
 import {
   runEetArSimulation,
   runNonEqBefSimulation,
@@ -61,6 +63,13 @@ export default function App() {
   const [activeModel, setActiveModel] = useState<ModelId>(initialUrlState.model ?? 'eet-ar');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialUrlState.tab ?? 'simulator');
   const [isEmbedMode, setIsEmbedMode] = useState<boolean>(initialUrlState.embed);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return window.localStorage.getItem('ecopolyglot-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [allParams, setAllParams] = useState<Record<ModelId, Record<string, number>>>(() =>
     buildInitialParams(initialUrlState.params, initialUrlState.model)
   );
@@ -71,6 +80,17 @@ export default function App() {
   const [empiricalUpload, setEmpiricalUpload] = useState<EmpiricalUploadState>({
     source: 'illustrative',
   });
+  const [copiedFooterCite, setCopiedFooterCite] = useState<boolean>(false);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    try {
+      window.localStorage.setItem('ecopolyglot-theme', theme);
+    } catch {
+      // Ignore storage errors in sandboxed iframes
+    }
+  }, [theme]);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -352,18 +372,18 @@ echo "Run: cd ${rootDir} && make all"
   };
 
   return (
-    <div ref={rootRef} className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+    <div ref={rootRef} className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)] transition-colors duration-200">
       {isEmbedMode ? (
-        <div className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between gap-4 text-xs no-print">
-          <span className="font-medium text-slate-800 truncate">
-            <strong className="font-display text-sm text-slate-900 mr-2">EcoPolyglot</strong>
+        <div className="bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] px-6 py-2.5 flex items-center justify-between gap-4 text-xs no-print">
+          <span className="font-medium text-[var(--ink-secondary)] truncate">
+            <strong className="font-display text-sm text-[var(--ink-primary)] mr-2">EcoPolyglot</strong>
             Companion Figure · {currentModelSpec.shortTitle} ·{' '}
-            <span className="font-mono text-slate-500">{schemaHash}</span>
+            <span className="font-mono text-[var(--ink-muted)]">{schemaHash}</span>
           </span>
           <button
             type="button"
             onClick={() => setIsEmbedMode(false)}
-            className="text-teal-800 hover:text-teal-950 font-medium whitespace-nowrap cursor-pointer"
+            className="text-[var(--accent-red-ink)] hover:underline font-medium whitespace-nowrap cursor-pointer"
           >
             Open Full Workbench
           </button>
@@ -383,6 +403,8 @@ echo "Run: cd ${rootDir} && make all"
             activeModel={activeModel}
             onSelectModel={setActiveModel}
             schemaHash={schemaHash}
+            theme={theme}
+            onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
           />
         </>
       )}
@@ -409,7 +431,7 @@ echo "Run: cd ${rootDir} && make all"
         )}
 
         {activeTab === 'causal' && (
-          <Suspense fallback={<div className="max-w-[1440px] mx-auto p-6 text-xs text-slate-500">Loading causal inference module...</div>}>
+          <Suspense fallback={<div className="max-w-[1440px] mx-auto p-6 text-xs text-[var(--ink-muted)]">Loading causal inference module...</div>}>
             <CausalPanelView
               modelId={activeModel}
               schemaHash={schemaHash}
@@ -421,7 +443,7 @@ echo "Run: cd ${rootDir} && make all"
         )}
 
         {activeTab === 'schema' && (
-          <Suspense fallback={<div className="max-w-[1440px] mx-auto p-6 text-xs text-slate-500">Loading Parquet contract validator...</div>}>
+          <Suspense fallback={<div className="max-w-[1440px] mx-auto p-6 text-xs text-[var(--ink-muted)]">Loading Parquet contract validator...</div>}>
             <ParquetSchemaView
               modelId={activeModel}
               columns={currentSchema}
@@ -431,12 +453,16 @@ echo "Run: cd ${rootDir} && make all"
               onAddColumn={handleAddColumn}
               onRemoveColumn={handleRemoveColumn}
               eetArResult={eetArResult}
+              onPushEmpiricalIrf={(estimated) => {
+                setEmpiricalUpload(estimated);
+                setActiveTab('causal');
+              }}
             />
           </Suspense>
         )}
 
         {activeTab === 'pipeline' && (
-          <Suspense fallback={<div className="max-w-[1440px] mx-auto p-6 text-xs text-slate-500">Loading polyglot exporter...</div>}>
+          <Suspense fallback={<div className="max-w-[1440px] mx-auto p-6 text-xs text-[var(--ink-muted)]">Loading polyglot exporter...</div>}>
             <PipelineExportView
               modelId={activeModel}
               bundle={pipelineBundle}
@@ -450,39 +476,68 @@ echo "Run: cd ${rootDir} && make all"
       </main>
 
       {!isEmbedMode && (
-        <footer className="bg-white border-t border-slate-200 no-print">
-          <div className="max-w-[1440px] mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-            <p>
-              EcoPolyglot · Deterministic Python–Stata–R Apache Parquet Research Workbench · Samuel Asumadu Sarkodie (ORCID 0000-0001-5035-5983)
-            </p>
-            <div className="flex items-center gap-5">
+        <footer className="bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] no-print">
+          <div className="max-w-[1440px] mx-auto px-6 py-5 space-y-3 text-xs text-[var(--ink-muted)]">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <p className="text-[var(--ink-secondary)]">
+                EcoPolyglot · Deterministic Python–Stata–R Apache Parquet Research Workbench · Samuel Asumadu Sarkodie (ORCID 0000-0001-5035-5983)
+              </p>
+              <div className="flex items-center gap-5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('simulator')}
+                  className="hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                >
+                  Simulator
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('causal')}
+                  className="hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                >
+                  Causal Panel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('schema')}
+                  className="hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                >
+                  Parquet Schema
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pipeline')}
+                  className="hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                >
+                  Pipeline Export
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+              <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                <span className="font-semibold text-[var(--ink-primary)] mr-1.5">Cite this workbench:</span>
+                {WORKBENCH_CITATION}
+              </p>
               <button
                 type="button"
-                onClick={() => setActiveTab('simulator')}
-                className="hover:text-slate-900 transition-colors cursor-pointer"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(WORKBENCH_CITATION);
+                    setCopiedFooterCite(true);
+                    window.setTimeout(() => setCopiedFooterCite(false), 1800);
+                  } catch {
+                    // ignore clipboard block
+                  }
+                }}
+                className="self-start md:self-center inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-[var(--ink-primary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent-red)] rounded cursor-pointer whitespace-nowrap transition-colors shrink-0"
               >
-                Simulator
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('causal')}
-                className="hover:text-slate-900 transition-colors cursor-pointer"
-              >
-                Causal Panel
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('schema')}
-                className="hover:text-slate-900 transition-colors cursor-pointer"
-              >
-                Parquet Schema
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('pipeline')}
-                className="hover:text-slate-900 transition-colors cursor-pointer"
-              >
-                Pipeline Export
+                {copiedFooterCite ? (
+                  <Check className="w-3 h-3 text-emerald-500" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                {copiedFooterCite ? 'Citation Copied' : 'Copy Citation'}
               </button>
             </div>
           </div>

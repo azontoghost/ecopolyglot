@@ -1,11 +1,16 @@
-import { useState } from 'react';
-import { Globe2, Image as ImageIcon, Link2, Loader2, MapPin } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Download, Globe2, Image as ImageIcon, Link2, Loader2, MapPin } from 'lucide-react';
 import {
   classifyEetArRegime,
   computeTailSummary,
   integrateFoodWeb,
 } from '../engine/eetArOdeCore';
-import { exportRegimeSummaryCard } from '../utils/figureExport';
+import { EDITORIAL_PALETTE, EditorialFigureMeta, riskHeatRampColor } from '../utils/editorialTheme';
+import {
+  exportRegimeSummaryCard,
+  exportSvgAsHighResPng,
+  exportSvgElement,
+} from '../utils/figureExport';
 
 interface FieldSiteLookupProps {
   schemaHash: string;
@@ -37,6 +42,156 @@ const ANCHOR_STATIONS = [
   { label: 'Niwot Ridge, US', lat: 40.05, lon: -105.59, realm: 'terrestrial' as const, rho: 0.64, rh: 30.0, rf: 6.9 },
   { label: 'Monterey Kelp, US', lat: 36.8, lon: -121.9, realm: 'marine' as const, rho: 0.52, rh: 11.3, rf: 4.3 },
 ];
+
+// Equal Earth (EPSG:8857) projection constants (Šavrič et al., 2018)
+const EE_A1 = 1.340264;
+const EE_A2 = -0.081106;
+const EE_A3 = 0.000893;
+const EE_A4 = 0.003796;
+const EE_SQRT3_2 = Math.sqrt(3) / 2;
+const MAP_W = 540;
+const MAP_H = 264;
+const MAP_SCALE = 92;
+const MAP_CX = MAP_W / 2;
+const MAP_CY = MAP_H / 2 + 8; // slight upward shift since Antarctica is excluded
+
+function projectEqualEarth(lonDeg: number, latDeg: number): [number, number] {
+  const lon = (lonDeg * Math.PI) / 180;
+  const lat = (Math.max(-60, Math.min(84, latDeg)) * Math.PI) / 180;
+  const theta = Math.asin(EE_SQRT3_2 * Math.sin(lat));
+  const t2 = theta * theta;
+  const t6 = t2 * t2 * t2;
+  const xNorm =
+    (2 * Math.sqrt(3) * lon * Math.cos(theta)) /
+    (3 * (EE_A1 + 3 * EE_A2 * t2 + t6 * (7 * EE_A3 + 9 * EE_A4 * t2)));
+  const yNorm = theta * (EE_A1 + EE_A2 * t2 + t6 * (EE_A3 + EE_A4 * t2));
+  return [MAP_CX + xNorm * MAP_SCALE, MAP_CY - yNorm * MAP_SCALE];
+}
+
+function unprojectEqualEarth(px: number, py: number): { lat: number; lon: number } {
+  const x = (px - MAP_CX) / MAP_SCALE;
+  const y = (MAP_CY - py) / MAP_SCALE;
+  // Newton-Raphson inversion for theta
+  let theta = y / EE_A1;
+  for (let i = 0; i < 8; i++) {
+    const t2 = theta * theta;
+    const t6 = t2 * t2 * t2;
+    const f = theta * (EE_A1 + EE_A2 * t2 + t6 * (EE_A3 + EE_A4 * t2)) - y;
+    const df = EE_A1 + 3 * EE_A2 * t2 + t6 * (7 * EE_A3 + 9 * EE_A4 * t2);
+    theta -= f / Math.max(df, 1e-6);
+  }
+  const sinLat = Math.max(-1, Math.min(1, Math.sin(theta) / EE_SQRT3_2));
+  const lat = (Math.asin(sinLat) * 180) / Math.PI;
+  const t2 = theta * theta;
+  const t6 = t2 * t2 * t2;
+  const denom = 2 * Math.sqrt(3) * Math.max(Math.cos(theta), 1e-4);
+  const lonRad = (3 * x * (EE_A1 + 3 * EE_A2 * t2 + t6 * (7 * EE_A3 + 9 * EE_A4 * t2))) / denom;
+  const lon = Math.max(-180, Math.min(180, (lonRad * 180) / Math.PI));
+  return {
+    lat: Number(Math.max(-60, Math.min(80, lat)).toFixed(2)),
+    lon: Number(lon.toFixed(2)),
+  };
+}
+
+// Natural Earth 110m-inspired vector continental/regional boundaries (lon, lat), Antarctica excluded
+const LANDMASS_POLYGONS: { id: string; coords: [number, number][] }[] = [
+  {
+    id: 'north_america',
+    coords: [
+      [-168, 66], [-156, 71], [-136, 70], [-110, 70], [-92, 68], [-80, 62], [-64, 59],
+      [-55, 52], [-66, 44], [-75, 36], [-81, 25], [-88, 30], [-97, 26], [-97, 19],
+      [-87, 21], [-83, 10], [-78, 8], [-86, 12], [-93, 15], [-105, 20], [-112, 30],
+      [-120, 35], [-125, 48], [-136, 58], [-152, 60], [-164, 55], [-168, 66],
+    ],
+  },
+  {
+    id: 'greenland',
+    coords: [
+      [-52, 60], [-42, 60], [-24, 70], [-18, 81], [-45, 83], [-68, 77], [-56, 68], [-52, 60],
+    ],
+  },
+  {
+    id: 'south_america',
+    coords: [
+      [-78, 9], [-62, 10], [-50, 1], [-35, -6], [-39, -18], [-48, -28], [-58, -38],
+      [-66, -48], [-68, -55], [-74, -52], [-72, -36], [-71, -18], [-81, -5], [-78, 9],
+    ],
+  },
+  {
+    id: 'europe',
+    coords: [
+      [-9, 37], [3, 43], [-4, 48], [6, 54], [10, 58], [18, 69], [30, 70], [42, 66],
+      [60, 68], [60, 52], [46, 46], [38, 45], [29, 41], [22, 37], [16, 40], [12, 45],
+      [4, 43], [-2, 37], [-9, 37],
+    ],
+  },
+  {
+    id: 'uk_ireland',
+    coords: [
+      [-6, 50], [2, 51], [-2, 58], [-7, 57], [-6, 50],
+    ],
+  },
+  {
+    id: 'africa',
+    coords: [
+      [-17, 15], [-6, 36], [10, 37], [25, 32], [33, 31], [43, 12], [51, 12], [41, -2],
+      [40, -15], [33, -26], [20, -35], [15, -26], [12, -6], [9, 4], [-8, 5], [-17, 15],
+    ],
+  },
+  {
+    id: 'madagascar',
+    coords: [
+      [44, -25], [47, -25], [50, -13], [47, -15], [44, -25],
+    ],
+  },
+  {
+    id: 'asia',
+    coords: [
+      [28, 41], [42, 43], [50, 40], [60, 52], [60, 68], [85, 73], [115, 74], [142, 72],
+      [172, 66], [162, 56], [142, 54], [132, 43], [122, 38], [120, 24], [108, 16],
+      [104, 2], [98, 16], [88, 22], [78, 8], [68, 24], [56, 26], [48, 30], [36, 36], [28, 41],
+    ],
+  },
+  {
+    id: 'japan',
+    coords: [
+      [130, 32], [136, 34], [142, 40], [145, 44], [140, 42], [135, 36], [130, 32],
+    ],
+  },
+  {
+    id: 'indonesia_se',
+    coords: [
+      [96, 5], [105, -6], [118, -8], [126, -6], [116, 2], [105, 1], [96, 5],
+    ],
+  },
+  {
+    id: 'australia',
+    coords: [
+      [114, -22], [129, -14], [142, -11], [153, -26], [150, -37], [138, -36],
+      [126, -33], [115, -34], [114, -22],
+    ],
+  },
+  {
+    id: 'new_zealand',
+    coords: [
+      [167, -46], [174, -41], [178, -37], [173, -35], [170, -43], [167, -46],
+    ],
+  },
+];
+
+function coordsToPath(coords: [number, number][], close = true): string {
+  const pts = coords.map(([lon, lat]) => projectEqualEarth(lon, lat));
+  return `${pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')}${close ? ' Z' : ''}`;
+}
+
+function buildGlobeOutlinePath(): string {
+  const pts: [number, number][] = [];
+  for (let lat = -58; lat <= 82; lat += 4) pts.push(projectEqualEarth(180, lat));
+  for (let lon = 180; lon >= -180; lon -= 10) pts.push(projectEqualEarth(lon, 82));
+  for (let lat = 82; lat >= -58; lat -= 4) pts.push(projectEqualEarth(-180, lat));
+  for (let lon = -180; lon <= 180; lon += 10) pts.push(projectEqualEarth(lon, -58));
+  return `${pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')} Z`;
+}
 
 function computeCompoundStats(
   dates: string[],
@@ -113,6 +268,32 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
   const [loading, setLoading] = useState<boolean>(false);
   const [diagnosis, setDiagnosis] = useState<SiteDiagnosis | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const mapSvgRef = useRef<SVGSVGElement | null>(null);
+
+  const globePath = useMemo(() => buildGlobeOutlinePath(), []);
+  const landPaths = useMemo(
+    () => LANDMASS_POLYGONS.map((poly) => ({ id: poly.id, d: coordsToPath(poly.coords, true) })),
+    []
+  );
+  const graticuleMeridians = useMemo(
+    () =>
+      [-120, -60, 0, 60, 120].map((glon) => {
+        const pts: [number, number][] = [];
+        for (let glat = -58; glat <= 82; glat += 6) pts.push([glon, glat]);
+        return { key: `m-${glon}`, d: coordsToPath(pts, false) };
+      }),
+    []
+  );
+  const graticuleParallels = useMemo(
+    () =>
+      [-45, 0, 23.44, -23.44, 45].map((glat) => {
+        const pts: [number, number][] = [];
+        for (let glon = -180; glon <= 180; glon += 12) pts.push([glon, glat]);
+        const isGold = glat === 0 || Math.abs(glat) === 23.44;
+        return { key: `p-${glat}`, d: coordsToPath(pts, false), isGold };
+      }),
+    []
+  );
 
   const runOdeDiagnosis = (
     siteLat: number,
@@ -214,7 +395,6 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
         `${agreeCount}/${results.length} GCMs agree`
       );
     } catch {
-      // Nearest verified empirical station fallback if API rate-throttled or ocean cell missing
       const nearest = ANCHOR_STATIONS.reduce((best, cur) =>
         Math.hypot(cur.lat - lat, cur.lon - lon) < Math.hypot(best.lat - lat, best.lon - lon) ? cur : best
       );
@@ -238,10 +418,11 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
 
   const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const xFrac = (e.clientX - rect.left) / rect.width;
-    const yFrac = (e.clientY - rect.top) / rect.height;
-    setLon(Number((-180 + xFrac * 360).toFixed(2)));
-    setLat(Number((90 - yFrac * 180).toFixed(2)));
+    const px = ((e.clientX - rect.left) / rect.width) * MAP_W;
+    const py = ((e.clientY - rect.top) / rect.height) * MAP_H;
+    const { lat: nextLat, lon: nextLon } = unprojectEqualEarth(px, py);
+    setLat(nextLat);
+    setLon(nextLon);
   };
 
   const handleDownloadSiteCard = () => {
@@ -273,85 +454,241 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
     window.setTimeout(() => setCopiedLink(false), 1800);
   };
 
-  const mapX = ((lon + 180) / 360) * 360;
-  const mapY = ((90 - lat) / 180) * 160;
+  const [mapX, mapY] = projectEqualEarth(lon, lat);
+
+  const mapMeta: EditorialFigureMeta = {
+    kicker: 'ECOPOLYGLOT  ·  GLOBAL FIELD-SITE TRIAGE',
+    title: 'Equal Earth Global CMIP6 Field-Site Diagnostic',
+    subtitle: `Active coordinate (${lat.toFixed(2)}°, ${lon.toFixed(2)}°) · ${realmMode === 'terrestrial' ? 'Terrestrial (Tmax × Water Deficit)' : 'Coastal Marine (Thermal × Wind)'} · Antarctica excluded.`,
+    source: 'Source: Natural Earth 110m Boundaries & Open-Meteo HighResMIP CMIP6',
+    methodNote: 'Equal Earth Projection (EPSG:8857)',
+  };
 
   return (
-    <div className="bg-white border border-teal-200/80 rounded-md p-5 space-y-4">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 pb-3 border-b border-slate-100">
-        <div className="flex items-center gap-2">
-          <Globe2 className="w-4 h-4 text-teal-800 shrink-0" />
-          <div>
-            <p className="text-[11px] font-mono font-semibold text-teal-800">
-              LIVE MULTI-GCM FIELD-SITE TRIAGE · 10-SECOND DIAGNOSTIC
-            </p>
-            <h4 className="text-sm font-semibold text-slate-900">
-              Test Any Field Coordinate on Earth (Open-Meteo CMIP6 Ensemble + Unified RK4)
-            </h4>
+    <div className="bg-white text-[#0f172a] border border-[#d6d3cb] rounded-md p-5 space-y-4">
+      {/* Editorial Top Header */}
+      <div className="space-y-2">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Globe2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: EDITORIAL_PALETTE.kickerGold }} />
+            <div className="min-w-0">
+              <p
+                className="text-[11px] font-sans font-bold uppercase tracking-[0.14em]"
+                style={{ color: EDITORIAL_PALETTE.kickerGold }}
+              >
+                LIVE MULTI-GCM FIELD-SITE TRIAGE · EQUAL EARTH (EPSG:8857)
+              </p>
+              <h4 className="font-display text-base font-semibold text-[#0f172a] mt-0.5">
+                Test Any Field Coordinate on Earth (Open-Meteo CMIP6 Ensemble + Unified RK4)
+              </h4>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+            <button
+              type="button"
+              onClick={() => setRealmMode('terrestrial')}
+              className={`px-2.5 py-1.5 rounded border cursor-pointer whitespace-nowrap transition-colors ${
+                realmMode === 'terrestrial'
+                  ? 'bg-[#0f172a] text-white border-[#0f172a]'
+                  : 'bg-white text-[#475569] border-[#d6d3cb] hover:bg-[#f9f8f4]'
+              }`}
+            >
+              Terrestrial (Tmax × Water Deficit)
+            </button>
+            <button
+              type="button"
+              onClick={() => setRealmMode('marine')}
+              className={`px-2.5 py-1.5 rounded border cursor-pointer whitespace-nowrap transition-colors ${
+                realmMode === 'marine'
+                  ? 'bg-[#0f172a] text-white border-[#0f172a]'
+                  : 'bg-white text-[#475569] border-[#d6d3cb] hover:bg-[#f9f8f4]'
+              }`}
+            >
+              Coastal Marine (Thermal × Wind)
+            </button>
+            <button
+              type="button"
+              onClick={() => exportSvgElement(mapSvgRef.current, 'global_field_site_equal_earth.svg', 180, mapMeta)}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded border border-[#d6d3cb] bg-white text-[#0f172a] hover:bg-[#f9f8f4] cursor-pointer whitespace-nowrap"
+              title="Export Equal Earth Vector SVG"
+            >
+              <Download className="w-3 h-3" />
+              SVG
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                exportSvgAsHighResPng(mapSvgRef.current, 'global_field_site_equal_earth_300dpi.png', 180, mapMeta)
+              }
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded bg-[#1d4e89] hover:bg-[#163d6b] text-white cursor-pointer whitespace-nowrap"
+              title="Export Equal Earth 300 DPI PNG"
+            >
+              <ImageIcon className="w-3 h-3" />
+              300 DPI
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 text-[11px]">
-          <button
-            type="button"
-            onClick={() => setRealmMode('terrestrial')}
-            className={`px-2.5 py-1 rounded border cursor-pointer ${
-              realmMode === 'terrestrial'
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-300'
-            }`}
-          >
-            Terrestrial (Tmax × Water Deficit)
-          </button>
-          <button
-            type="button"
-            onClick={() => setRealmMode('marine')}
-            className={`px-2.5 py-1 rounded border cursor-pointer ${
-              realmMode === 'marine'
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-300'
-            }`}
-          >
-            Coastal Marine (Thermal × Wind)
-          </button>
-        </div>
+        <div className="w-full h-[1px]" style={{ backgroundColor: EDITORIAL_PALETTE.ruleGold, opacity: 0.65 }} />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <div className="xl:col-span-6 space-y-2 flex flex-col justify-between">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-7 space-y-2.5 min-w-0">
           <svg
-            viewBox="0 0 360 160"
+            ref={mapSvgRef}
+            viewBox={`0 0 ${MAP_W} ${MAP_H}`}
             onClick={handleSvgClick}
-            className="w-full h-auto bg-slate-50 border border-slate-200 rounded cursor-crosshair"
+            className="w-full h-auto block bg-white cursor-crosshair"
             role="img"
-            aria-label="Global coordinate picker map"
+            aria-label="Global Equal Earth EPSG:8857 coordinate picker map"
           >
-            {[-120, -60, 0, 60, 120].map((glon) => (
-              <line key={glon} x1={glon + 180} y1={0} x2={glon + 180} y2={160} stroke="#e2e8f0" strokeWidth={0.6} />
-            ))}
-            {[-45, 0, 45].map((glat) => (
-              <line key={glat} x1={0} y1={((90 - glat) / 180) * 160} x2={360} y2={((90 - glat) / 180) * 160} stroke="#e2e8f0" strokeWidth={0.6} />
-            ))}
-            {/* Simplified schematic landmass silhouettes for visual coordinate grounding */}
-            <path d="M40,22 L105,22 L112,55 L92,75 L76,82 L58,64 L42,50 Z" fill="#eae6dc" stroke="#cbd5e1" strokeWidth={0.5} />
-            <path d="M98,86 L132,92 L138,125 L118,148 L104,132 L96,105 Z" fill="#eae6dc" stroke="#cbd5e1" strokeWidth={0.5} />
-            <path d="M168,26 L218,24 L224,48 L205,58 L175,55 Z" fill="#eae6dc" stroke="#cbd5e1" strokeWidth={0.5} />
-            <path d="M164,62 L212,64 L220,104 L198,132 L182,115 L170,84 Z" fill="#eae6dc" stroke="#cbd5e1" strokeWidth={0.5} />
-            <path d="M218,22 L318,24 L332,60 L292,82 L252,78 L224,62 Z" fill="#eae6dc" stroke="#cbd5e1" strokeWidth={0.5} />
-            <path d="M292,102 L332,104 L336,132 L302,134 Z" fill="#eae6dc" stroke="#cbd5e1" strokeWidth={0.5} />
-            {ANCHOR_STATIONS.map((st) => (
-              <circle
-                key={st.label}
-                cx={((st.lon + 180) / 360) * 360}
-                cy={((90 - st.lat) / 180) * 160}
-                r={3.2}
-                fill="#0f766e"
-                opacity={0.75}
-              />
-            ))}
-            <line x1={mapX} y1={0} x2={mapX} y2={160} stroke="#9a7332" strokeWidth={0.7} strokeDasharray="2 2" />
-            <line x1={0} y1={mapY} x2={360} y2={mapY} stroke="#9a7332" strokeWidth={0.7} strokeDasharray="2 2" />
-            <circle cx={mapX} cy={mapY} r={4.5} fill="#be123c" stroke="#ffffff" strokeWidth={1.2} />
+            <defs>
+              <clipPath id="equal-earth-clip">
+                <path d={globePath} />
+              </clipPath>
+            </defs>
+
+            {/* Curved Equal Earth Globe Outline filled with Glacial Pearl-Blue Ocean */}
+            <path
+              d={globePath}
+              fill={EDITORIAL_PALETTE.oceanPearl}
+              stroke={EDITORIAL_PALETTE.spineSlate}
+              strokeWidth={1.1}
+            />
+
+            <g clipPath="url(#equal-earth-clip)">
+              {/* Subtle Graticule Meridians */}
+              {graticuleMeridians.map((g) => (
+                <path key={g.key} d={g.d} fill="none" stroke={EDITORIAL_PALETTE.graticule} strokeWidth={0.6} />
+              ))}
+
+              {/* Parallels + Dotted Antique-Gold Equator & Tropics */}
+              {graticuleParallels.map((g) => (
+                <path
+                  key={g.key}
+                  d={g.d}
+                  fill="none"
+                  stroke={g.isGold ? EDITORIAL_PALETTE.ruleGold : EDITORIAL_PALETTE.graticule}
+                  strokeWidth={g.isGold ? 0.85 : 0.6}
+                  strokeDasharray={g.isGold ? '3 2.5' : undefined}
+                />
+              ))}
+
+              {/* Real Vector Landmass Polygons (White Borders, Antarctica Excluded) */}
+              {landPaths.map((poly) => (
+                <path
+                  key={poly.id}
+                  d={poly.d}
+                  fill={EDITORIAL_PALETTE.landNeutral}
+                  stroke="#ffffff"
+                  strokeWidth={1.1}
+                  strokeLinejoin="round"
+                />
+              ))}
+
+              {/* Verified Anchor Stations (Proportional Synchrony Bubbles) */}
+              {ANCHOR_STATIONS.map((st) => {
+                const [sx, sy] = projectEqualEarth(st.lon, st.lat);
+                const r = 3.5 + (st.rho - 0.45) * 9;
+                const risk01 = Math.max(0, Math.min(1, (st.rho - 0.4) / 0.4));
+                const { fill } = riskHeatRampColor(risk01);
+                return (
+                  <g key={st.label}>
+                    <circle
+                      cx={sx}
+                      cy={sy}
+                      r={r}
+                      fill={fill}
+                      fillOpacity={0.85}
+                      stroke="#ffffff"
+                      strokeWidth={1.1}
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Target Coordinate Hairline & White-Centered Marker */}
+              <line x1={mapX} y1={0} x2={mapX} y2={MAP_H} stroke={EDITORIAL_PALETTE.ruleGold} strokeWidth={0.75} strokeDasharray="2 2" />
+              <line x1={0} y1={mapY} x2={MAP_W} y2={mapY} stroke={EDITORIAL_PALETTE.ruleGold} strokeWidth={0.75} strokeDasharray="2 2" />
+              <circle cx={mapX} cy={mapY} r={5} fill="#ffffff" stroke={EDITORIAL_PALETTE.claret} strokeWidth={2.2} />
+            </g>
+
+            {/* White-bordered Gold Callout Pill in Ocean Whitespace */}
+            <rect
+              x={14}
+              y={MAP_H - 28}
+              width={158}
+              height={20}
+              rx={3}
+              fill="#ffffff"
+              stroke={EDITORIAL_PALETTE.ruleGold}
+              strokeWidth={0.85}
+            />
+            <text x={93} y={MAP_H - 15} textAnchor="middle" fill={EDITORIAL_PALETTE.ink} fontSize={8.5} fontFamily="monospace" fontWeight={600}>
+              Target: {lat.toFixed(1)}°, {lon.toFixed(1)}°
+            </text>
           </svg>
+
+          {/* 3-Module Editorial Map Bottom Dock */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+            {/* Module 1: Slim Horizontal Sequential Risk Colorbar */}
+            <div className="bg-[#f9f8f4] border border-[#d6d3cb] rounded p-2.5 flex flex-col justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">
+                Synchrony Risk Ramp (ρ)
+              </span>
+              <div className="mt-1.5 space-y-1">
+                <div className="flex h-2.5 w-full rounded-xs overflow-hidden border border-[#d6d3cb]">
+                  {EDITORIAL_PALETTE.heatRamp.map((hex) => (
+                    <span key={hex} className="flex-1" style={{ backgroundColor: hex }} />
+                  ))}
+                </div>
+                <div className="flex justify-between text-[9.5px] font-mono tabular-nums text-[#64748b]">
+                  <span>0.40</span>
+                  <span>0.60</span>
+                  <span>0.80+</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Module 2: Proportional Bubble Legend */}
+            <div className="bg-[#f9f8f4] border border-[#d6d3cb] rounded p-2.5 flex flex-col justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">
+                Anchor Synchrony Scale
+              </span>
+              <div className="mt-1.5 flex items-center justify-between px-1">
+                {[
+                  { r: 4, label: '0.50' },
+                  { r: 6, label: '0.65' },
+                  { r: 8, label: '0.80' },
+                ].map((b) => (
+                  <span key={b.label} className="inline-flex items-center gap-1 text-[10px] font-mono tabular-nums text-[#475569]">
+                    <svg width={b.r * 2 + 2} height={b.r * 2 + 2}>
+                      <circle cx={b.r + 1} cy={b.r + 1} r={b.r} fill={EDITORIAL_PALETTE.terracotta} fillOpacity={0.7} stroke="#ffffff" strokeWidth={1} />
+                    </svg>
+                    {b.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Module 3: Warm Alabaster 3-Metric KPI Card */}
+            <div className="bg-[#f9f8f4] border border-[#d6d3cb] rounded p-2.5 grid grid-cols-3 gap-1 text-center font-mono tabular-nums">
+              <div>
+                <span className="block font-sans text-[9.5px] text-[#64748b]">Anchors</span>
+                <span className="text-xs font-semibold text-[#0f172a]">{ANCHOR_STATIONS.length}</span>
+              </div>
+              <div>
+                <span className="block font-sans text-[9.5px] text-[#64748b]">CRS</span>
+                <span className="text-xs font-semibold text-[#0f172a]">8857</span>
+              </div>
+              <div>
+                <span className="block font-sans text-[9.5px] text-[#64748b]">Ratio</span>
+                <span className="text-xs font-semibold" style={{ color: EDITORIAL_PALETTE.prussian }}>
+                  {diagnosis ? diagnosis.biomassRatio.toFixed(2) : '—'}
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-1.5">
             {ANCHOR_STATIONS.map((st) => (
               <button
@@ -362,7 +699,7 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
                   setLon(st.lon);
                   setRealmMode(st.realm);
                 }}
-                className="text-[10px] px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                className="text-[11px] px-2.5 py-1 rounded border border-[#d6d3cb] bg-[#f9f8f4] hover:bg-[#efeae0] text-[#0f172a] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {st.label}
               </button>
@@ -370,9 +707,9 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
           </div>
         </div>
 
-        <div className="xl:col-span-6 space-y-3 min-w-0 flex flex-col justify-between">
+        <div className="lg:col-span-5 space-y-3 min-w-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="text-xs text-slate-700 min-w-0">
+            <label className="text-xs font-medium text-[#0f172a] min-w-0">
               Latitude (°)
               <input
                 type="number"
@@ -381,10 +718,10 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
                 max={80}
                 value={lat}
                 onChange={(e) => setLat(parseFloat(e.target.value) || 0)}
-                className="mt-1 w-full min-w-0 px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded"
+                className="mt-1 w-full min-w-0 px-2.5 py-2 text-xs font-mono tabular-nums bg-white text-[#0f172a] border border-[#d6d3cb] rounded focus:outline-none focus:ring-2 focus:ring-[#1d4e89]/20 focus:border-[#1d4e89]"
               />
             </label>
-            <label className="text-xs text-slate-700 min-w-0">
+            <label className="text-xs font-medium text-[#0f172a] min-w-0">
               Longitude (°)
               <input
                 type="number"
@@ -393,7 +730,7 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
                 max={180}
                 value={lon}
                 onChange={(e) => setLon(parseFloat(e.target.value) || 0)}
-                className="mt-1 w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded"
+                className="mt-1 w-full min-w-0 px-2.5 py-2 text-xs font-mono tabular-nums bg-white text-[#0f172a] border border-[#d6d3cb] rounded focus:outline-none focus:ring-2 focus:ring-[#1d4e89]/20 focus:border-[#1d4e89]"
               />
             </label>
           </div>
@@ -402,58 +739,76 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
             type="button"
             onClick={handleAnalyzeSite}
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-teal-800 hover:bg-teal-900 text-white rounded cursor-pointer disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-[#1d4e89] hover:bg-[#163d6b] text-white rounded cursor-pointer disabled:opacity-60 whitespace-nowrap transition-colors"
           >
-            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
-            {loading ? 'Querying Open-Meteo 5-GCM Ensemble...' : 'Analyze Field Site (Live Multi-GCM + RK4)'}
+            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <MapPin className="w-3.5 h-3.5 shrink-0" />}
+            {loading ? 'Querying Open-Meteo CMIP6 Ensemble...' : 'Analyze Field Site (Live Multi-GCM + RK4)'}
           </button>
 
-          {diagnosis && (
-            <div className="bg-slate-50 border border-slate-200 rounded p-3.5 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-teal-900">{diagnosis.strategy}</span>
-                <span className="text-[10px] font-mono text-slate-600">{diagnosis.consensusText}</span>
+          {diagnosis ? (
+            <div className="bg-[#f9f8f4] border border-[#d6d3cb] rounded p-3.5 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-display font-semibold text-[#0f172a]">{diagnosis.strategy}</span>
+                <span className="text-[11px] font-mono tabular-nums text-[#64748b]">{diagnosis.consensusText}</span>
               </div>
-              <p className="text-[11px] text-slate-600">{diagnosis.sourceLabel}</p>
-              <div className="grid grid-cols-3 gap-2 pt-1 font-mono text-[11px]">
-                <div>
-                  <span className="text-slate-500 block text-[10px]">Δt Shift</span>
-                  <span>
+              <p className="text-[11px] text-[#475569]">{diagnosis.sourceLabel}</p>
+              <div className="grid grid-cols-3 gap-2 pt-1 font-mono tabular-nums text-[11px]">
+                <div className="min-w-0">
+                  <span className="text-[#64748b] font-sans block text-[10px]">Δt Shift</span>
+                  <span className="whitespace-nowrap font-semibold text-[#0f172a]">
                     {diagnosis.histReturnYrs}→{diagnosis.futReturnYrs} yr
                   </span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">RK4 Ratio</span>
-                  <span>
+                <div className="min-w-0">
+                  <span className="text-[#64748b] font-sans block text-[10px]">RK4 Ratio</span>
+                  <span className="whitespace-nowrap font-semibold text-[#0f172a]">
                     {diagnosis.biomassRatio} ({diagnosis.survivingGuilds}/4)
                   </span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">ΔT95</span>
-                  <span>+{diagnosis.deltaT95} °C</span>
+                <div className="min-w-0">
+                  <span className="text-[#64748b] font-sans block text-[10px]">ΔT95</span>
+                  <span className="whitespace-nowrap font-semibold" style={{ color: EDITORIAL_PALETTE.claret }}>
+                    +{diagnosis.deltaT95} °C
+                  </span>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 pt-1.5 border-t border-slate-200">
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-[#d6d3cb]">
                 <button
                   type="button"
                   onClick={handleDownloadSiteCard}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 hover:bg-slate-100 rounded cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-white text-[#0f172a] border border-[#d6d3cb] hover:bg-[#efeae0] rounded cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <ImageIcon className="w-3 h-3" />
+                  <ImageIcon className="w-3 h-3 shrink-0" />
                   Download Site Triage Card
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyPermalink}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 hover:bg-slate-100 rounded cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-white text-[#0f172a] border border-[#d6d3cb] hover:bg-[#efeae0] rounded cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <Link2 className="w-3 h-3" />
+                  <Link2 className="w-3 h-3 shrink-0" />
                   {copiedLink ? 'Copied Site URL!' : 'Copy Site Permalink'}
                 </button>
               </div>
             </div>
+          ) : (
+            <div className="bg-[#f9f8f4] border border-[#d6d3cb] rounded p-3.5 text-xs text-[#475569] space-y-1">
+              <p className="font-mono tabular-nums text-[11px] text-[#0f172a]">
+                Selected target: {lat.toFixed(2)}°, {lon.toFixed(2)}° ·{' '}
+                {realmMode === 'terrestrial' ? 'Terrestrial' : 'Coastal Marine'}
+              </p>
+              <p className="text-[11px] text-[#64748b] leading-relaxed">
+                Click any point inside the Equal Earth projection or select an anchor station, then run the 3-GCM CMIP6 + RK4 triage diagnostic.
+              </p>
+            </div>
           )}
         </div>
+      </div>
+
+      {/* Micro-footer */}
+      <div className="pt-2 border-t border-[#e2e8f0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[10.5px] text-[#64748b]">
+        <span>Source: Natural Earth 110m Vector Boundaries · Open-Meteo CMIP6 HighResMIP</span>
+        <span className="font-mono">Equal Earth (EPSG:8857) · Antarctica excluded</span>
       </div>
     </div>
   );

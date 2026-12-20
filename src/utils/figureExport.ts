@@ -8,6 +8,7 @@ import {
   StandardErrorId,
   WorkspaceTab,
 } from '../types/models';
+import { EDITORIAL_PALETTE, EditorialFigureMeta } from './editorialTheme';
 
 const MM_TO_300DPI_PX: Record<PrintWidthMm, number> = {
   89: 1051,
@@ -23,69 +24,218 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function createSvgNode(tag: string, attrs: Record<string, string | number>, textContent?: string) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+  if (textContent !== undefined) el.textContent = textContent;
+  return el;
+}
+
 /**
- * Exports any DOM <svg> element as a standalone Nature Ecology & Evolution print-scaled vector .svg file
- * (89 mm single-column or 180 mm double-column) with embedded sans-serif typography rules.
+ * Wraps a cloned chart SVG inside a pure-white (#ffffff) Luxury Editorial monograph frame
+ * with top kicker, serif title, antique-gold hairline, subtitle, and bottom micro-footer.
+ */
+function composeEditorialSvgPlate(
+  svgEl: SVGSVGElement,
+  editorialMeta?: EditorialFigureMeta
+): { root: SVGSVGElement; width: number; height: number } {
+  const vb = svgEl.viewBox.baseVal;
+  const srcW = vb && vb.width > 0 ? vb.width : 760;
+  const srcH = vb && vb.height > 0 ? vb.height : 360;
+
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+
+  const fontStyle = createSvgNode(
+    'style',
+    {},
+    `text { font-family: "IBM Plex Sans", "Segoe UI", "DejaVu Sans", Arial, sans-serif; }
+     .font-display, .editorial-serif { font-family: Georgia, "Fraunces", "DejaVu Serif", serif; }
+     .font-mono { font-family: "IBM Plex Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }`
+  );
+
+  if (!editorialMeta) {
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.insertBefore(fontStyle, clone.firstChild);
+    const bg = createSvgNode('rect', { width: '100%', height: '100%', fill: EDITORIAL_PALETTE.canvas });
+    clone.insertBefore(bg, clone.firstChild);
+    return { root: clone, width: srcW, height: srcH };
+  }
+
+  const padX = Math.round(srcW * 0.045);
+  const headerH = 84;
+  const footerH = 34;
+  const totalW = srcW + padX * 2;
+  const totalH = headerH + srcH + footerH + 16;
+
+  const root = createSvgNode('svg', {
+    xmlns: 'http://www.w3.org/2000/svg',
+    viewBox: `0 0 ${totalW} ${totalH}`,
+  }) as SVGSVGElement;
+
+  root.appendChild(fontStyle);
+  root.appendChild(
+    createSvgNode('rect', { x: 0, y: 0, width: totalW, height: totalH, fill: EDITORIAL_PALETTE.canvas })
+  );
+
+  // Kicker
+  root.appendChild(
+    createSvgNode(
+      'text',
+      {
+        x: padX,
+        y: 24,
+        fill: EDITORIAL_PALETTE.kickerGold,
+        'font-size': '9.5',
+        'font-weight': '700',
+        'letter-spacing': '1.6',
+      },
+      editorialMeta.kicker.toUpperCase()
+    )
+  );
+
+  // Serif Main Editorial Title
+  root.appendChild(
+    createSvgNode(
+      'text',
+      {
+        x: padX,
+        y: 47,
+        fill: EDITORIAL_PALETTE.ink,
+        'font-size': '18',
+        'font-weight': '700',
+        class: 'editorial-serif',
+      },
+      editorialMeta.title
+    )
+  );
+
+  // Full-width Antique-Gold Horizontal Hairline Divider
+  root.appendChild(
+    createSvgNode('line', {
+      x1: padX,
+      y1: 56,
+      x2: totalW - padX,
+      y2: 56,
+      stroke: EDITORIAL_PALETTE.ruleGold,
+      'stroke-width': '0.9',
+      'stroke-opacity': '0.65',
+    })
+  );
+
+  // Muted-Slate Subtitle
+  root.appendChild(
+    createSvgNode(
+      'text',
+      {
+        x: padX,
+        y: 72,
+        fill: EDITORIAL_PALETTE.subtitle,
+        'font-size': '10',
+      },
+      editorialMeta.subtitle.slice(0, 130)
+    )
+  );
+
+  // Embedded Chart Body
+  const inner = createSvgNode('svg', {
+    x: padX,
+    y: headerH,
+    width: srcW,
+    height: srcH,
+    viewBox: `0 0 ${srcW} ${srcH}`,
+  });
+  while (clone.firstChild) {
+    inner.appendChild(clone.firstChild);
+  }
+  root.appendChild(inner);
+
+  // Bottom Micro-Footer Hairline + Attribution
+  const footY = headerH + srcH + 14;
+  root.appendChild(
+    createSvgNode('line', {
+      x1: padX,
+      y1: footY,
+      x2: totalW - padX,
+      y2: footY,
+      stroke: EDITORIAL_PALETTE.gridLight,
+      'stroke-width': '0.8',
+    })
+  );
+  root.appendChild(
+    createSvgNode(
+      'text',
+      {
+        x: padX,
+        y: footY + 15,
+        fill: EDITORIAL_PALETTE.footer,
+        'font-size': '8.2',
+      },
+      editorialMeta.source
+    )
+  );
+  root.appendChild(
+    createSvgNode(
+      'text',
+      {
+        x: totalW - padX,
+        y: footY + 15,
+        'text-anchor': 'end',
+        fill: EDITORIAL_PALETTE.footer,
+        'font-size': '8.2',
+        class: 'font-mono',
+      },
+      editorialMeta.methodNote
+    )
+  );
+
+  return { root, width: totalW, height: totalH };
+}
+
+/**
+ * Exports any DOM <svg> element as a standalone print-scaled vector .svg file
+ * (89 mm single-column or 180 mm double-column) with White-Background Luxury Editorial chrome.
  */
 export function exportSvgElement(
   svgEl: SVGSVGElement | null,
   filename: string,
-  widthMm: PrintWidthMm = 180
+  widthMm: PrintWidthMm = 180,
+  editorialMeta?: EditorialFigureMeta
 ) {
   if (!svgEl) return;
-  const clone = svgEl.cloneNode(true) as SVGSVGElement;
-  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-
-  const viewBox = svgEl.viewBox.baseVal;
-  const aspect = viewBox && viewBox.width > 0 ? viewBox.height / viewBox.width : 0.45;
+  const { root, width, height } = composeEditorialSvgPlate(svgEl, editorialMeta);
+  const aspect = width > 0 ? height / width : 0.48;
   const heightMm = Number((widthMm * aspect).toFixed(2));
-  clone.setAttribute('width', `${widthMm}mm`);
-  clone.setAttribute('height', `${heightMm}mm`);
-
-  const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-  styleEl.textContent =
-    'text { font-family: "IBM Plex Sans", Arial, Helvetica, sans-serif; } .font-mono { font-family: "IBM Plex Mono", Menlo, Consolas, monospace; }';
-  clone.insertBefore(styleEl, clone.firstChild);
-
-  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-  bg.setAttribute('width', '100%');
-  bg.setAttribute('height', '100%');
-  bg.setAttribute('fill', '#ffffff');
-  clone.insertBefore(bg, clone.firstChild);
+  root.setAttribute('width', `${widthMm}mm`);
+  root.setAttribute('height', `${heightMm}mm`);
 
   const serializer = new XMLSerializer();
-  const source = `<?xml version="1.0" encoding="UTF-8"?>\n${serializer.serializeToString(clone)}`;
+  const source = `<?xml version="1.0" encoding="UTF-8"?>\n${serializer.serializeToString(root)}`;
   const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
   triggerBlobDownload(blob, filename.endsWith('.svg') ? filename : `${filename}.svg`);
 }
 
 /**
- * Exports any DOM <svg> element as a crisp 300-DPI PNG (89 mm = 1051 px; 180 mm = 2126 px).
+ * Exports any DOM <svg> element as a crisp 300-DPI PNG (89 mm = 1051 px; 180 mm = 2126 px)
+ * on pure white (#ffffff) canvas with Luxury Editorial header and micro-footer chrome.
  */
 export function exportSvgAsHighResPng(
   svgEl: SVGSVGElement | null,
   filename: string,
-  widthMm: PrintWidthMm = 180
+  widthMm: PrintWidthMm = 180,
+  editorialMeta?: EditorialFigureMeta
 ) {
   if (!svgEl) return;
   const targetWidth = MM_TO_300DPI_PX[widthMm] ?? 2126;
-  const viewBox = svgEl.viewBox.baseVal;
-  const aspect = viewBox && viewBox.width > 0 ? viewBox.height / viewBox.width : 0.45;
+  const { root, width: srcW, height: srcH } = composeEditorialSvgPlate(svgEl, editorialMeta);
+  const aspect = srcW > 0 ? srcH / srcW : 0.48;
   const width = targetWidth;
   const height = Math.round(width * aspect);
 
-  const clone = svgEl.cloneNode(true) as SVGSVGElement;
-  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  clone.setAttribute('width', String(width));
-  clone.setAttribute('height', String(height));
-
-  const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-  styleEl.textContent =
-    'text { font-family: "IBM Plex Sans", Arial, Helvetica, sans-serif; } .font-mono { font-family: "IBM Plex Mono", Menlo, Consolas, monospace; }';
-  clone.insertBefore(styleEl, clone.firstChild);
+  root.setAttribute('width', String(width));
+  root.setAttribute('height', String(height));
 
   const serializer = new XMLSerializer();
-  const svgString = serializer.serializeToString(clone);
+  const svgString = serializer.serializeToString(root);
   const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(svgBlob);
 
@@ -96,7 +246,7 @@ export function exportSvgAsHighResPng(
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = EDITORIAL_PALETTE.canvas;
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
       canvas.toBlob((pngBlob) => {
@@ -110,8 +260,8 @@ export function exportSvgAsHighResPng(
 }
 
 /**
- * Generates a visual-first 1200x630 shareable regime summary card PNG with embedded trajectory plot,
- * optional QR code, classified regime verdict, and author/ORCID attribution.
+ * Generates a White-Background Luxury Editorial 1200x630 regime summary card PNG
+ * with antique-gold header rule, alabaster ivory KPI cards, white-centered plot markers, and QR code.
  */
 export function exportRegimeSummaryCard(opts: {
   modelTitle: string;
@@ -131,118 +281,147 @@ export function exportRegimeSummaryCard(opts: {
   if (!ctx) return;
 
   const drawCard = (qrImg?: HTMLImageElement) => {
-    ctx.fillStyle = '#ffffff';
+    // Pure White Canvas
+    ctx.fillStyle = EDITORIAL_PALETTE.canvas;
     ctx.fillRect(0, 0, 1200, 630);
 
-    // Top structural bar
-    ctx.fillStyle = '#0f766e';
-    ctx.fillRect(0, 0, 1200, 10);
+    // Subtle Outer Editorial Frame
+    ctx.strokeStyle = EDITORIAL_PALETTE.ivoryBorder;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(36, 34, 1128, 562);
 
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(40, 40, 1120, 550);
+    // Uppercase Spaced Antique-Gold Kicker
+    ctx.fillStyle = EDITORIAL_PALETTE.kickerGold;
+    ctx.font = '700 13px "IBM Plex Sans", "Segoe UI", sans-serif';
+    ctx.fillText(`ECOPOLYGLOT  ·  ECO-EVOLUTIONARY MODELING WORKBENCH  ·  ${opts.schemaHash}`, 68, 74);
 
-    // Kicker
-    ctx.fillStyle = '#64748b';
-    ctx.font = '600 16px "IBM Plex Mono", monospace';
-    ctx.fillText(`ECOPOLYGLOT · ECO-EVOLUTIONARY MODELING WORKBENCH · ${opts.schemaHash}`, 76, 86);
-
-    // Model Title
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '600 30px Georgia, serif';
+    // Main Editorial Serif Title
+    ctx.fillStyle = EDITORIAL_PALETTE.ink;
+    ctx.font = '700 28px Georgia, "DejaVu Serif", serif';
     const words = opts.modelTitle.split(' ');
     let line = '';
-    let y = 132;
+    let y = 114;
     for (const w of words) {
       const test = line ? `${line} ${w}` : w;
-      if (ctx.measureText(test).width > 740) {
-        ctx.fillText(line, 76, y);
+      if (ctx.measureText(test).width > (qrImg ? 880 : 1020)) {
+        ctx.fillText(line, 68, y);
         line = w;
-        y += 38;
+        y += 34;
       } else {
         line = test;
       }
     }
-    if (line) ctx.fillText(line, 76, y);
+    if (line) ctx.fillText(line, 68, y);
 
-    // Regime classification highlight (left column)
+    // Antique-Gold Horizontal Hairline Divider
+    const ruleY = y + 14;
+    ctx.save();
+    ctx.strokeStyle = EDITORIAL_PALETTE.ruleGold;
+    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(68, ruleY);
+    ctx.lineTo(qrImg ? 992 : 1132, ruleY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Subtitle
+    ctx.fillStyle = EDITORIAL_PALETTE.subtitle;
+    ctx.font = '400 13px "IBM Plex Sans", sans-serif';
+    ctx.fillText(opts.paramLine.slice(0, 108), 68, ruleY + 22);
+
+    // Harmonized Publication Series Color
     const low = opts.regimeState.toLowerCase();
     const regimeColor =
       low.includes('collapse') || low.includes('cascade') || low.includes('inversion')
-        ? '#be123c'
+        ? EDITORIAL_PALETTE.claret
         : low.includes('hysteresis') || low.includes('lag') || low.includes('displaced')
-          ? '#b45309'
-          : '#0f766e';
+          ? EDITORIAL_PALETTE.gold
+          : EDITORIAL_PALETTE.teal;
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(76, 212, 610, 82);
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.strokeRect(76, 212, 610, 82);
+    // Warm Alabaster Ivory Regime Card
+    ctx.fillStyle = EDITORIAL_PALETTE.ivory;
+    ctx.fillRect(68, 212, 614, 86);
+    ctx.strokeStyle = EDITORIAL_PALETTE.ivoryBorder;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(68, 212, 614, 86);
 
-    ctx.fillStyle = '#64748b';
-    ctx.font = '600 13px "IBM Plex Sans", sans-serif';
-    ctx.fillText('CLASSIFIED ECO-EVOLUTIONARY REGIME', 98, 240);
+    ctx.fillStyle = EDITORIAL_PALETTE.kickerGold;
+    ctx.font = '700 11px "IBM Plex Sans", sans-serif';
+    ctx.fillText('CLASSIFIED ECO-EVOLUTIONARY REGIME', 90, 238);
 
     ctx.fillStyle = regimeColor;
-    ctx.font = '700 28px "IBM Plex Sans", sans-serif';
-    ctx.fillText(`●  ${opts.regimeState}`, 98, 276);
+    ctx.font = '700 26px Georgia, serif';
+    ctx.fillText(`●  ${opts.regimeState}`, 90, 276);
 
-    // 3 metric cards
-    const cellW = 194;
+    // 3 Warm Alabaster Ivory KPI Telemetry Cards
+    const cellW = 195;
     opts.metrics.slice(0, 3).forEach((m, idx) => {
-      const x = 76 + idx * (cellW + 14);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x, 314, cellW, 112);
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.strokeRect(x, 314, cellW, 112);
+      const x = 68 + idx * (cellW + 14.5);
+      ctx.fillStyle = EDITORIAL_PALETTE.ivory;
+      ctx.fillRect(x, 316, cellW, 114);
+      ctx.strokeStyle = EDITORIAL_PALETTE.ivoryBorder;
+      ctx.strokeRect(x, 316, cellW, 114);
 
-      ctx.fillStyle = '#64748b';
-      ctx.font = '500 13px "IBM Plex Sans", sans-serif';
-      ctx.fillText(m.label.slice(0, 22), x + 16, 346);
+      ctx.fillStyle = EDITORIAL_PALETTE.subtitle;
+      ctx.font = '500 12px "IBM Plex Sans", sans-serif';
+      ctx.fillText(m.label.slice(0, 22), x + 16, 348);
 
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '600 28px "IBM Plex Mono", monospace';
-      ctx.fillText(m.value, x + 16, 396);
+      ctx.fillStyle = EDITORIAL_PALETTE.ink;
+      ctx.font = '600 26px "IBM Plex Mono", monospace';
+      ctx.fillText(m.value, x + 16, 398);
     });
 
-    // Embedded mini trajectory plot on right
-    const px = 716;
+    // Pure-White Trajectory Subpanel on Right
+    const px = 708;
     const py = 212;
-    const pw = 408;
-    const ph = 214;
-    ctx.fillStyle = '#f8fafc';
+    const pw = 424;
+    const ph = 218;
+    ctx.fillStyle = EDITORIAL_PALETTE.canvas;
     ctx.fillRect(px, py, pw, ph);
-    ctx.strokeStyle = '#e2e8f0';
+    ctx.strokeStyle = EDITORIAL_PALETTE.ivoryBorder;
     ctx.strokeRect(px, py, pw, ph);
 
-    ctx.fillStyle = '#475569';
-    ctx.font = '600 13px "IBM Plex Sans", sans-serif';
-    ctx.fillText('TRAJECTORY vs. COUNTERFACTUAL', px + 18, py + 28);
+    ctx.fillStyle = EDITORIAL_PALETTE.ink;
+    ctx.font = '700 13px Georgia, serif';
+    ctx.fillText('A. Trajectory vs. Counterfactual', px + 18, py + 28);
 
     const series = opts.miniPlotSeries && opts.miniPlotSeries.length > 2 ? opts.miniPlotSeries : null;
     if (series) {
       const vals = series.flatMap((d) => [d.primary, d.reference]);
       const vMin = Math.min(...vals) * 0.92;
       const vMax = Math.max(...vals, vMin + 1) * 1.05;
-      const gx0 = px + 22;
+      const gx0 = px + 26;
       const gy0 = py + 44;
-      const gw = pw - 44;
+      const gw = pw - 48;
       const gh = ph - 74;
 
-      // Baseline grid line
-      ctx.strokeStyle = '#cbd5e1';
+      // Subtle light gridlines
+      ctx.strokeStyle = EDITORIAL_PALETTE.gridLight;
+      ctx.lineWidth = 0.8;
+      [0.25, 0.5, 0.75].forEach((f) => {
+        const gy = gy0 + gh * f;
+        ctx.beginPath();
+        ctx.moveTo(gx0, gy);
+        ctx.lineTo(gx0 + gw, gy);
+        ctx.stroke();
+      });
+
+      // Left and Bottom Spines only (slate #94a3b8)
+      ctx.strokeStyle = EDITORIAL_PALETTE.spineSlate;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(gx0, gy0 + gh);
+      ctx.moveTo(gx0, gy0);
+      ctx.lineTo(gx0, gy0 + gh);
       ctx.lineTo(gx0 + gw, gy0 + gh);
       ctx.stroke();
 
       const mapX = (idx: number) => gx0 + (idx / Math.max(series.length - 1, 1)) * gw;
       const mapY = (val: number) => gy0 + gh - ((val - vMin) / Math.max(vMax - vMin, 1e-4)) * gh;
 
-      // Reference dashed
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
+      // Reference dashed (Slate / Ground Truth)
+      ctx.strokeStyle = EDITORIAL_PALETTE.spineSlate;
+      ctx.lineWidth = 1.8;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
       series.forEach((d, idx) => {
@@ -254,9 +433,9 @@ export function exportRegimeSummaryCard(opts: {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Primary curve
+      // Primary curve (Royal Prussian Blue / Regime Accent)
       ctx.strokeStyle = regimeColor;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       series.forEach((d, idx) => {
         const x = mapX(idx);
@@ -266,7 +445,19 @@ export function exportRegimeSummaryCard(opts: {
       });
       ctx.stroke();
 
-      ctx.fillStyle = '#64748b';
+      // White-centered markers
+      const stepStride = Math.max(1, Math.floor(series.length / 7));
+      for (let i = 0; i < series.length; i += stepStride) {
+        ctx.beginPath();
+        ctx.arc(mapX(i), mapY(series[i].primary), 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = regimeColor;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = EDITORIAL_PALETTE.footer;
       ctx.font = '500 11px "IBM Plex Mono", monospace';
       ctx.fillText(`t = ${series[0].t}`, gx0, py + ph - 12);
       ctx.fillText(`t = ${series[series.length - 1].t} yr`, gx0 + gw - 52, py + ph - 12);
@@ -275,28 +466,29 @@ export function exportRegimeSummaryCard(opts: {
     // QR Code in top-right if provided
     if (qrImg) {
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(1014, 70, 110, 110);
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.strokeRect(1014, 70, 110, 110);
-      ctx.drawImage(qrImg, 1020, 76, 98, 98);
+      ctx.fillRect(1020, 62, 112, 112);
+      ctx.strokeStyle = EDITORIAL_PALETTE.ivoryBorder;
+      ctx.strokeRect(1020, 62, 112, 112);
+      ctx.drawImage(qrImg, 1027, 69, 98, 98);
     }
 
-    // Parameters & author attribution footer
-    ctx.fillStyle = '#334155';
-    ctx.font = '500 15px "IBM Plex Mono", monospace';
-    ctx.fillText(opts.paramLine.slice(0, 96), 76, 476);
+    // Bottom Micro-Footer
+    ctx.strokeStyle = EDITORIAL_PALETTE.gridLight;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(68, 524);
+    ctx.lineTo(1132, 524);
+    ctx.stroke();
 
-    ctx.fillStyle = '#64748b';
-    ctx.font = '500 13px "IBM Plex Sans", sans-serif';
+    ctx.fillStyle = EDITORIAL_PALETTE.footer;
+    ctx.font = '500 12px "IBM Plex Sans", sans-serif';
     ctx.fillText(
-      'Samuel Asumadu Sarkodie (Independent Researcher) · ORCID 0000-0001-5035-5983',
-      76,
-      518
+      'Source: EcoPolyglot Workbench · Samuel Asumadu Sarkodie (ORCID 0000-0001-5035-5983)',
+      68,
+      548
     );
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '400 13px "IBM Plex Mono", monospace';
-    ctx.fillText(`Reproduce scenario: ${opts.shareUrl.slice(0, 86)}`, 76, 548);
+    ctx.font = '400 11px "IBM Plex Mono", monospace';
+    ctx.fillText(`Reproduce: ${opts.shareUrl.slice(0, 76)}`, 68, 570);
 
     canvas.toBlob((blob) => {
       if (!blob) return;

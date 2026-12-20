@@ -1,155 +1,179 @@
-import { SensitivityBarItem } from '../../types/models';
+import { ModelId, SensitivityBarItem } from '../../types/models';
+import { EDITORIAL_PALETTE } from '../../utils/editorialTheme';
+import { EditorialFigureFrame } from '../EditorialFigureFrame';
+
+export interface BaselineMetricRow {
+  key: string;
+  label: string;
+  value: number;
+  formatted: string;
+  unit?: string;
+  higherIsBetter?: boolean;
+}
 
 export interface PinnedBaseline {
+  modelId: ModelId;
   label: string;
   biomassRatio: number;
   ar1: number;
   traitShift: number;
   survivingGuildsFrac: number;
   series: number[];
+  metrics: BaselineMetricRow[];
 }
 
 interface SensitivityPanelProps {
+  modelId: ModelId;
   sensitivity: SensitivityBarItem[] | null;
-  currentRatio: number;
-  currentAr1: number;
-  currentTraitShift: number;
-  currentSurvivingFrac: number;
+  primaryMetricName: string;
+  primaryMetricFormatted: string;
+  activeMetrics: BaselineMetricRow[];
   pinnedBaseline: PinnedBaseline | null;
 }
 
 export function SensitivityPanel({
+  modelId,
   sensitivity,
-  currentRatio,
-  currentAr1,
-  currentTraitShift,
-  currentSurvivingFrac,
+  primaryMetricName,
+  primaryMetricFormatted,
+  activeMetrics,
   pinnedBaseline,
 }: SensitivityPanelProps) {
   const maxSwing = sensitivity ? Math.max(...sensitivity.map((s) => s.swing), 0.05) : 0.2;
+  const matchingBaseline = pinnedBaseline && pinnedBaseline.modelId === modelId ? pinnedBaseline : null;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-100">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Local Sensitivity (±15% Tornado Elasticity) &amp; Scenario Comparator
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Identifies which mechanistic parameter dominates collapse vs. rescue at the current operating point
-          </p>
-        </div>
-        <span className="text-xs font-mono text-slate-500">
-          Active biomass ratio = {currentRatio.toFixed(3)}
-        </span>
-      </div>
-
+    <EditorialFigureFrame
+      kicker="ECOPOLYGLOT  ·  FINITE-DIFFERENCE ELASTICITY AUDIT"
+      title="Local Sensitivity (±15% Tornado Elasticity) & Scenario Comparator"
+      subtitle={`Identifies which mechanistic parameter dominates ${primaryMetricName.toLowerCase()} around the active operating point.`}
+      source="Source: Deterministic ±15% one-at-a-time RK4 finite-difference perturbation sweeps."
+      methodNote={`Active ${primaryMetricName} = ${primaryMetricFormatted}`}
+    >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Tornado Sensitivity Chart */}
-        <div className="lg:col-span-7 space-y-2.5 flex flex-col justify-between">
-          {!sensitivity ? (
-            <p className="text-xs text-slate-500 py-4">
-              Calculating exact ±15% finite-difference elasticities in background worker...
+        {/* Panel A: Tornado Sensitivity Chart */}
+        <div className="lg:col-span-7 space-y-3 flex flex-col justify-between">
+          <div>
+            <p className="font-display font-semibold text-sm text-[#0f172a] mb-3">
+              A. Parameter Elasticity Ranking ({primaryMetricName})
             </p>
-          ) : (
-            sensitivity.map((item) => {
-              const barPct = Math.min(100, (item.swing / maxSwing) * 100);
-              const positive = item.highRatio >= item.lowRatio;
-              return (
-                <div key={item.key} className="space-y-1">
-                  <div className="flex items-baseline justify-between text-xs">
-                    <span className="font-medium text-slate-800">
-                      {item.label} <span className="font-mono text-slate-400">({item.symbol})</span>
-                    </span>
-                    <span className="font-mono tabular-nums text-slate-600">
-                      [{item.lowRatio.toFixed(2)} → {item.highRatio.toFixed(2)}] · Δ={item.swing.toFixed(3)}
-                    </span>
-                  </div>
-                  <div className="h-2.5 bg-slate-100 rounded-xs overflow-hidden flex items-center">
-                    <div
-                      style={{ width: `${Math.max(4, barPct)}%` }}
-                      className={`h-full rounded-xs ${positive ? 'bg-teal-700' : 'bg-rose-700'}`}
-                    />
-                  </div>
-                </div>
-              );
-            })
-          )}
-          <div className="flex items-center gap-4 pt-1 text-[11px] text-slate-500">
+            {!sensitivity ? (
+              <p className="text-xs text-[#64748b] py-4">
+                Calculating exact ±15% finite-difference elasticities...
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {sensitivity.map((item) => {
+                  const barPct = Math.min(100, (item.swing / maxSwing) * 100);
+                  const stabilizing = item.highRatio >= item.lowRatio;
+                  return (
+                    <div key={item.key} className="space-y-1">
+                      <div className="flex items-baseline justify-between text-xs gap-2">
+                        <span className="font-medium text-[#0f172a]">
+                          {item.label} <span className="font-mono text-[#64748b]">({item.symbol})</span>
+                        </span>
+                        <span className="font-mono tabular-nums text-[#475569] shrink-0">
+                          [{item.lowRatio.toFixed(2)} → {item.highRatio.toFixed(2)}] · Δ={item.swing.toFixed(3)}
+                        </span>
+                      </div>
+                      <div className="h-2.5 bg-[#f9f8f4] border border-[#e2e8f0] rounded-xs overflow-hidden flex items-center">
+                        <div
+                          style={{
+                            width: `${Math.max(4, barPct)}%`,
+                            backgroundColor: stabilizing ? EDITORIAL_PALETTE.teal : EDITORIAL_PALETTE.claret,
+                          }}
+                          className="h-full rounded-xs"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[#e2e8f0] text-[11px] text-[#475569]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-teal-700" /> Stabilizing (+15% raises ratio)
+              <span
+                className="w-2.5 h-2.5 rounded-xs"
+                style={{ backgroundColor: EDITORIAL_PALETTE.teal }}
+              />
+              Stabilizing (+15% improves stability)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-rose-700" /> Destabilizing (+15% lowers ratio)
+              <span
+                className="w-2.5 h-2.5 rounded-xs"
+                style={{ backgroundColor: EDITORIAL_PALETTE.claret }}
+              />
+              Destabilizing (+15% increases stress/risk)
             </span>
           </div>
         </div>
 
-        {/* Side-by-side Pinned Baseline vs. Active Scenario Comparator */}
-        <div className="lg:col-span-5 border border-slate-200 rounded p-4 bg-slate-50/70 flex flex-col justify-between h-full">
-          <p className="text-xs font-semibold text-slate-900 mb-2">
-            Side-by-Side Intervention Comparator
-          </p>
-          {!pinnedBaseline ? (
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Click <span className="font-medium text-slate-900">Pin Baseline (A)</span> in the toolbar above to lock a reference regime (e.g., Corridor Restoration vs. Spatial Refugia Portfolio) and inspect exact paired deltas.
+        {/* Panel B: Side-by-side Pinned Baseline vs. Active Scenario Comparator */}
+        <div className="lg:col-span-5 border border-[#d6d3cb] rounded p-4 bg-[#f9f8f4] flex flex-col justify-between h-full">
+          <div>
+            <p className="font-display font-semibold text-sm text-[#0f172a] mb-2">
+              B. Side-by-Side Intervention Comparator
             </p>
-          ) : (
-            <table className="w-full text-xs font-mono tabular-nums">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500 font-sans">
-                  <th className="py-1.5 text-left font-medium">Metric</th>
-                  <th className="py-1.5 text-right font-medium">Baseline A</th>
-                  <th className="py-1.5 text-right font-medium">Active B</th>
-                  <th className="py-1.5 text-right font-medium">Δ</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/70 text-slate-800">
-                <tr>
-                  <td className="py-1.5 font-sans text-slate-700">Biomass Ratio</td>
-                  <td className="py-1.5 text-right">{pinnedBaseline.biomassRatio.toFixed(3)}</td>
-                  <td className="py-1.5 text-right font-semibold">{currentRatio.toFixed(3)}</td>
-                  <td
-                    className={`py-1.5 text-right font-semibold ${
-                      currentRatio - pinnedBaseline.biomassRatio >= 0 ? 'text-teal-800' : 'text-rose-700'
-                    }`}
-                  >
-                    {currentRatio - pinnedBaseline.biomassRatio >= 0 ? '+' : ''}
-                    {(currentRatio - pinnedBaseline.biomassRatio).toFixed(3)}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-1.5 font-sans text-slate-700">Surviving Guilds</td>
-                  <td className="py-1.5 text-right">{Math.round(pinnedBaseline.survivingGuildsFrac * 4)}/4</td>
-                  <td className="py-1.5 text-right font-semibold">{Math.round(currentSurvivingFrac * 4)}/4</td>
-                  <td className="py-1.5 text-right">
-                    {Math.round((currentSurvivingFrac - pinnedBaseline.survivingGuildsFrac) * 4) >= 0 ? '+' : ''}
-                    {Math.round((currentSurvivingFrac - pinnedBaseline.survivingGuildsFrac) * 4)}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-1.5 font-sans text-slate-700">Mean Trait Shift</td>
-                  <td className="py-1.5 text-right">{pinnedBaseline.traitShift.toFixed(3)}</td>
-                  <td className="py-1.5 text-right font-semibold">{currentTraitShift.toFixed(3)}</td>
-                  <td className="py-1.5 text-right">
-                    {currentTraitShift - pinnedBaseline.traitShift >= 0 ? '+' : ''}
-                    {(currentTraitShift - pinnedBaseline.traitShift).toFixed(3)}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-1.5 font-sans text-slate-700">EWS Lag-1 AR(1)</td>
-                  <td className="py-1.5 text-right">{pinnedBaseline.ar1.toFixed(3)}</td>
-                  <td className="py-1.5 text-right font-semibold">{currentAr1.toFixed(3)}</td>
-                  <td className="py-1.5 text-right">
-                    {currentAr1 - pinnedBaseline.ar1 >= 0 ? '+' : ''}
-                    {(currentAr1 - pinnedBaseline.ar1).toFixed(3)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          )}
+            {!matchingBaseline ? (
+              <p className="text-xs text-[#475569] leading-relaxed">
+                Click <span className="font-semibold text-[#0f172a]">Pin Baseline (A)</span> in the toolbar above
+                to lock the active reference state and compare exact paired deltas across any intervention or
+                parameter perturbation.
+              </p>
+            ) : (
+              <>
+                <p className="text-[11px] font-mono text-[#64748b] mb-2.5">
+                  Pinned: {matchingBaseline.label}
+                </p>
+                <table className="w-full text-xs font-mono tabular-nums">
+                  <thead>
+                    <tr className="border-b border-[#94a3b8] text-[#475569] font-sans">
+                      <th className="py-1.5 text-left font-semibold">Metric</th>
+                      <th className="py-1.5 text-right font-semibold">Baseline A</th>
+                      <th className="py-1.5 text-right font-semibold">Active B</th>
+                      <th className="py-1.5 text-right font-semibold">Δ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#d6d3cb]/70 text-[#0f172a]">
+                    {activeMetrics.map((m) => {
+                      const base = matchingBaseline.metrics.find((bm) => bm.key === m.key);
+                      const delta = base ? m.value - base.value : 0;
+                      const isGood =
+                        m.higherIsBetter === undefined
+                          ? true
+                          : m.higherIsBetter
+                            ? delta >= 0
+                            : delta <= 0;
+                      return (
+                        <tr key={m.key}>
+                          <td className="py-1.5 font-sans text-[#475569]">{m.label}</td>
+                          <td className="py-1.5 text-right">{base ? base.formatted : '—'}</td>
+                          <td className="py-1.5 text-right font-semibold">{m.formatted}</td>
+                          <td
+                            className="py-1.5 text-right font-semibold"
+                            style={{
+                              color:
+                                Math.abs(delta) < 1e-4
+                                  ? '#64748b'
+                                  : isGood
+                                    ? EDITORIAL_PALETTE.teal
+                                    : EDITORIAL_PALETTE.claret,
+                            }}
+                          >
+                            {delta >= 0 ? '+' : ''}
+                            {delta.toFixed(Math.abs(delta) >= 10 ? 1 : 3)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </EditorialFigureFrame>
   );
 }
