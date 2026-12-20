@@ -3,8 +3,10 @@ title: "EcoPolyglot: Cross-Scale Eco-Evolutionary Modeling Workbench"
 message: "If you use EcoPolyglot or its polyglot Python-Stata-R Parquet pipelines, please cite this software using the metadata below."
 type: software
 version: 1.0.0
-date-released: 2026-12-13
+date-released: 2026-12-20
 license: MIT
+repository-code: "https://github.com/azontoghost/ecopolyglot"
+url: "https://azontoghost.github.io/ecopolyglot/"
 authors:
   - family-names: Sarkodie
     given-names: Samuel Asumadu
