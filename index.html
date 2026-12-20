@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      (function () {
+        try {
+          var desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          if (desc && desc.configurable && desc.get && !desc.set) {
+            var currentFetch = desc.get.call(window);
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: desc.enumerable,
+              get: function () {
+                return currentFetch;
+              },
+              set: function (val) {
+                if (typeof val === 'function') currentFetch = val;
+              },
+            });
+          }
+        } catch (_) {}
+
+        function isExtensionError(filename, stack, message) {
+          if (typeof filename === 'string' && filename.indexOf('chrome-extension://') !== -1) return true;
+          if (typeof stack === 'string' && stack.indexOf('chrome-extension://') !== -1) return true;
+          if (typeof message === 'string' && message.indexOf('Cannot set property fetch') !== -1) return true;
+          return false;
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var stack = event && event.error && event.error.stack;
+            if (isExtensionError(event && event.filename, stack, event && event.message)) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+
+        window.addEventListener(
+          'unhandledrejection',
+          function (event) {
+            var reason = event && event.reason;
+            var stack = reason && reason.stack;
+            var message = reason && reason.message;
+            if (isExtensionError('', stack, message)) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://ecopolyglot.org/" />
+    <title>EcoPolyglot — Cross-Scale Eco-Evolutionary Modeling Workbench</title>
+    <meta
+      name="description"
+      content="Polyglot eco-evolutionary modeling workbench pairing Python, R, and Stata around a canonical Apache Parquet schema."
+    />
+    <meta property="og:title" content="EcoPolyglot — Cross-Scale Eco-Evolutionary Modeling Workbench" />
+    <meta
+      property="og:description"
+      content="Interactive mechanistic RK4/SciPy simulations, causal panel diagnostics, canonical Parquet contracts, and reproducible Python + Stata + R pipelines."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ecopolyglot.org/" />
+    <meta property="og:image" content="/og-card.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="EcoPolyglot — Eco-Evolutionary Modeling Workbench" />
+    <meta name="twitter:image" content="/og-card.svg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "EcoPolyglot",
+            "applicationCategory": "ScientificApplication",
+            "operatingSystem": "Web",
+            "softwareVersion": "1.0.0",
+            "license": "https://opensource.org/licenses/MIT",
+            "description": "Polyglot eco-evolutionary modeling workbench pairing Python mechanistic ODEs, Stata causal panels, and R phylogenetic synthesis around a canonical Apache Parquet schema.",
+            "author": {
+              "@type": "Person",
+              "name": "Samuel Asumadu Sarkodie",
+              "email": "asumadusarkodiesamuel@yahoo.com",
+              "identifier": "https://orcid.org/0000-0001-5035-5983",
+              "affiliation": {
+                "@type": "Organization",
+                "name": "Independent Researcher"
+              }
+            }
+          },
+          {
+            "@type": "ScholarlyArticle",
+            "headline": "EcoPolyglot: Cross-Scale Eco-Evolutionary Modeling & Causal Inference Workbench",
+            "author": {
+              "@type": "Person",
+              "name": "Samuel Asumadu Sarkodie",
+              "identifier": "https://orcid.org/0000-0001-5035-5983"
+            },
+            "datePublished": "2026-12-13"
+          }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#F8FAFC] text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-900">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "EcoPolyglot",
+  "description": "Polyglot eco-evolutionary modeling workbench pairing Python, R, and Stata around a canonical Apache Parquet schema.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
