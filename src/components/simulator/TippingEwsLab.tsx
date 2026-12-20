@@ -109,8 +109,8 @@ export function TippingEwsLab({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-        <div className="space-y-1 flex flex-col justify-center">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+        <div className="md:col-span-5 space-y-1 flex flex-col justify-center">
           <div className="flex justify-between text-xs font-medium text-slate-800">
             <span>Stress Return Compression (Δt)</span>
             <span className="font-mono">{probeDt.toFixed(1)} yr</span>
@@ -132,7 +132,7 @@ export function TippingEwsLab({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center items-center">
+        <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center items-stretch">
           <div className="bg-white border border-slate-200 rounded p-2">
             <p className="text-[10px] text-slate-500">Rolling AR(1)</p>
             <p

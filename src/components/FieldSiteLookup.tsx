@@ -316,8 +316,8 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        <div className="space-y-2">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        <div className="xl:col-span-6 space-y-2 flex flex-col justify-between">
           <svg
             viewBox="0 0 360 160"
             onClick={handleSvgClick}
@@ -370,7 +370,7 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
           </div>
         </div>
 
-        <div className="space-y-3 min-w-0 flex flex-col justify-center">
+        <div className="xl:col-span-6 space-y-3 min-w-0 flex flex-col justify-between">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-xs text-slate-700 min-w-0">
               Latitude (°)

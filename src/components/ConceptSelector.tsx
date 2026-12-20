@@ -70,12 +70,12 @@ export function ConceptSelector({ activeModel, onSelectModel, schemaHash }: Conc
         </div>
 
         {archOpen && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 mt-4 border-t border-slate-100 text-sm items-stretch">
-            <div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4 mt-4 border-t border-slate-100 text-sm items-stretch">
+            <div className="lg:col-span-5 flex flex-col justify-between">
               <p className="text-slate-700 leading-relaxed">{current.coreNovelty}</p>
               <p className="text-xs text-slate-500 mt-2">{current.mechanismTag}</p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t lg:border-t-0 lg:border-l border-slate-200 pt-4 lg:pt-0 lg:pl-6">
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t lg:border-t-0 lg:border-l border-slate-200 pt-4 lg:pt-0 lg:pl-6">
               <div>
                 <p className="text-xs font-semibold text-slate-900">Python · Mechanistic</p>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">{current.polyglotRoles.python}</p>

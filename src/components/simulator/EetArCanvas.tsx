@@ -299,8 +299,8 @@ export function EetArCanvas({
         )}
 
         {eetLayer === 'patches' && (
-          <div className="pt-4 grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
-            <div className="relative">
+          <div className="pt-4 grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
+            <div className="md:col-span-7 relative flex flex-col justify-between">
               <svg
                 viewBox="0 0 360 300"
                 className="w-full h-auto border border-slate-200 rounded bg-slate-50/40 cursor-crosshair"
@@ -375,7 +375,7 @@ export function EetArCanvas({
               </p>
             </div>
 
-            <div className="border border-slate-200 rounded p-4 bg-slate-50/60 space-y-3 flex flex-col justify-center">
+            <div className="md:col-span-5 border border-slate-200 rounded p-4 bg-slate-50/60 space-y-3 flex flex-col justify-between h-full">
               <p className="text-xs font-semibold text-slate-900">
                 Patch Inspector · {(hoveredPatch ?? currentPatches[4])?.id ?? 'P05'} (t = {currentStep} yr)
               </p>

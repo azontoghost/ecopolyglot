@@ -484,8 +484,8 @@ export function CausalPanelView({
         </div>
 
         {/* Event-Study SVG Chart */}
-        <div className="pt-5 grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-          <div>
+        <div className="pt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="lg:col-span-9 flex flex-col justify-between">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
               <span className="font-medium text-slate-700">
                 {spec.causalDesign.outcomeLabel} ({spec.causalDesign.outcomeUnit})
@@ -597,7 +597,7 @@ export function CausalPanelView({
           </div>
 
           {/* Right Diagnostic Interpretation Column */}
-          <div className="border border-slate-200 rounded p-4 bg-slate-50/70 space-y-4 text-xs flex flex-col justify-between">
+          <div className="lg:col-span-3 border border-slate-200 rounded p-4 bg-slate-50/70 space-y-4 text-xs flex flex-col justify-between h-full">
             <div>
               <p className="font-semibold text-slate-900">Falsification Diagnostic</p>
               <p className="text-slate-600 mt-1 leading-relaxed">
@@ -630,9 +630,9 @@ export function CausalPanelView({
       </div>
 
       {/* Section 2: R Phylogenetic Hierarchical Model + Spatial Block CV */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* R Posterior Forest Plot */}
-        <div className="bg-white border border-slate-200 rounded-md p-6">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-md p-6 flex flex-col justify-between h-full">
           <div className="pb-4 border-b border-slate-100">
             <p className="text-xs font-medium text-slate-500">
               R Phylogenetic &amp; Spatial Synthesis · brms · ape · fixest
@@ -706,7 +706,7 @@ export function CausalPanelView({
         </div>
 
         {/* Spatial Block Cross-Validation & Scale Sensitivity Table */}
-        <div className="bg-white border border-slate-200 rounded-md p-6 flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-md p-6 flex flex-col justify-between h-full">
           <div>
             <p className="text-xs font-medium text-slate-500">Out-of-Sample Generalization &amp; Scale Audit</p>
             <h2 className="font-display text-lg font-semibold text-slate-900 mt-1">
@@ -814,9 +814,9 @@ export function CausalPanelView({
           </div>
         </div>
 
-        <div className="pt-5 grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        <div className="pt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* Quadrant Triage SVG */}
-          <div>
+          <div className="lg:col-span-5 flex flex-col justify-between">
             <svg ref={fig4SvgRef} viewBox={`0 0 ${f4W} ${f4H}`} className="w-full h-auto">
               {/* Decision Zone Backgrounds */}
               {/* Low synchrony: Corridor Restoration */}
@@ -976,7 +976,7 @@ export function CausalPanelView({
           </div>
 
           {/* 5-Biome Triage Table */}
-          <div className="overflow-x-auto">
+          <div className="lg:col-span-7 overflow-x-auto flex flex-col justify-between">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">

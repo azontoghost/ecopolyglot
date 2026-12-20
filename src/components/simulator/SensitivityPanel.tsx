@@ -44,9 +44,9 @@ export function SensitivityPanel({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Tornado Sensitivity Chart */}
-        <div className="space-y-2.5">
+        <div className="lg:col-span-7 space-y-2.5 flex flex-col justify-between">
           {!sensitivity ? (
             <p className="text-xs text-slate-500 py-4">
               Calculating exact ±15% finite-difference elasticities in background worker...
@@ -86,7 +86,7 @@ export function SensitivityPanel({
         </div>
 
         {/* Side-by-side Pinned Baseline vs. Active Scenario Comparator */}
-        <div className="border border-slate-200 rounded p-4 bg-slate-50/70 flex flex-col justify-between">
+        <div className="lg:col-span-5 border border-slate-200 rounded p-4 bg-slate-50/70 flex flex-col justify-between h-full">
           <p className="text-xs font-semibold text-slate-900 mb-2">
             Side-by-Side Intervention Comparator
           </p>

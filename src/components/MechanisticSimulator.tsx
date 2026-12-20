@@ -600,9 +600,9 @@ export function MechanisticSimulator({
         })}
       </div>
 
-      {/* Split Console: Parameters + Main Stage (50/50 Equal Columns) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        <aside className="bg-white border border-slate-200 rounded-md flex flex-col no-print">
+      {/* Split Console: Parameters + Main Stage (Proportional Widths, Equal Height) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-slate-200 rounded-md flex flex-col h-full no-print">
           <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Mechanistic Parameters</h2>
@@ -771,7 +771,7 @@ export function MechanisticSimulator({
           </div>
         </aside>
 
-        <div className="space-y-6 flex flex-col">
+        <div className="lg:col-span-8 xl:col-span-9 space-y-6 flex flex-col h-full">
           {modelId === 'eet-ar' && (
             <EetArCanvas
               params={params}

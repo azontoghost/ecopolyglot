@@ -284,8 +284,8 @@ export function PipelineExportView({
       </div>
 
       {/* Tabbed Reproducible Codebase Explorer */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        <aside className="bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col h-full">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70">
             <p className="text-xs font-semibold text-slate-900">Repository Files ({bundle.files.length})</p>
             <p className="text-[11px] font-mono text-slate-500 mt-0.5">{modelId}_pipeline/</p>
@@ -316,7 +316,7 @@ export function PipelineExportView({
           </div>
         </aside>
 
-        <div className="bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col">
+        <div className="lg:col-span-8 xl:col-span-9 bg-white border border-slate-200 rounded-md overflow-hidden flex flex-col h-full">
           <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <p className="text-xs font-mono font-semibold text-slate-900">{activeFile.path}</p>

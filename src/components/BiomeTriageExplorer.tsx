@@ -117,8 +117,8 @@ export function BiomeTriageExplorer({ schemaHash, onJumpToBiome }: BiomeTriageEx
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        <div className="space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-7 space-y-3 flex flex-col justify-between">
           <div>
             <label htmlFor="biome-select" className="block text-xs font-medium text-slate-700 mb-1">
               Select Biome / Monitoring Network
@@ -192,7 +192,7 @@ export function BiomeTriageExplorer({ schemaHash, onJumpToBiome }: BiomeTriageEx
           <p className="text-[11px] text-slate-600 leading-relaxed">{biome.rationale}</p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded p-4 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded p-4 space-y-3 flex flex-col justify-between h-full">
           <div className="flex items-baseline justify-between">
             <span className="text-[11px] font-mono text-slate-500">LIVE RK4 TRIAGE VERDICT</span>
             <span
