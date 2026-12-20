@@ -266,7 +266,7 @@ export function ScenarioLibraryPanel({
           source="Source: Local browser scenario library (saved from live deterministic RK4 runs)."
           methodNote={`Primary metric: ${primaryMetricLabel} · ${comparedScenarios.length} scenarios`}
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Editorial Horizontal Bar Visual */}
             <div className="lg:col-span-5 space-y-3">
               <p className="font-display text-sm font-semibold text-[#0f172a]">

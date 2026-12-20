@@ -44,7 +44,6 @@ import { EquationBlock, MathTex } from './MathTex';
 import { BefCanvas } from './simulator/BefCanvas';
 import { EetArCanvas } from './simulator/EetArCanvas';
 import { GuidedTourBar, REVIEWER_TOUR_STEPS } from './simulator/GuidedTourBar';
-import { MethodsCaptionPanel } from './simulator/MethodsCaptionPanel';
 import { ScenarioLibraryPanel } from './simulator/ScenarioLibraryPanel';
 import { BaselineMetricRow, PinnedBaseline, SensitivityPanel } from './simulator/SensitivityPanel';
 import { SweepStudioModal } from './simulator/SweepStudioModal';
@@ -73,7 +72,6 @@ type WorkspaceDrawerTab =
   | 'sensitivity'
   | 'equations'
   | 'scenarios'
-  | 'methods'
   | 'workshop';
 
 const SCENARIO_STORAGE_KEY = 'ecopolyglot-scenarios-v1';
@@ -663,11 +661,6 @@ export function MechanisticSimulator({
       badge: String(savedScenarios.filter((s) => s.modelId === modelId).length),
     },
     {
-      id: 'methods',
-      label: 'Methods & Captions',
-      icon: FileText,
-    },
-    {
       id: 'workshop',
       label: 'Workshop Lab',
       icon: GraduationCap,
@@ -922,18 +915,6 @@ export function MechanisticSimulator({
                 onLoadScenario={handleLoadScenario}
                 onDeleteScenario={handleDeleteScenario}
                 onImportScenarios={handleImportScenarios}
-              />
-            )}
-
-            {drawerTab === 'methods' && (
-              <MethodsCaptionPanel
-                modelId={modelId}
-                params={params}
-                schemaHash={schemaHash}
-                eetArResult={eetArResult}
-                telecouplingResult={telecouplingResult}
-                befResult={befResult}
-                stochasticSummary={stochasticSummary}
               />
             )}
 

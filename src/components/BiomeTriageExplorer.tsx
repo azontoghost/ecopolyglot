@@ -624,7 +624,7 @@ export function BiomeTriageExplorer({ schemaHash, onJumpToBiome }: BiomeTriageEx
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
           {/* Panel A: Pareto ROI Frontier SVG */}
           <div className="xl:col-span-6 space-y-2">
             <div className="inline-flex flex-wrap items-center gap-4 text-[11px] px-2.5 py-1.5 bg-white border border-[#d6d3cb] rounded">

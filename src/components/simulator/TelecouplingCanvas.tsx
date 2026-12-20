@@ -114,7 +114,7 @@ export function TelecouplingCanvas({
           </>
         }
       >
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-center">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
           <div className="xl:col-span-9">
             <svg ref={netSvgRef} viewBox="0 0 760 330" className="w-full h-auto cursor-crosshair bg-white">
               <text x="106" y="18" textAnchor="middle" fill={EDITORIAL_PALETTE.ink} fontSize={11} fontWeight={700} className="editorial-serif">

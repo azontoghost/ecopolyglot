@@ -279,7 +279,7 @@ export function ExportBundleModal({
                     <p className="text-[11px] font-mono text-[var(--ink-secondary)] mt-1 break-all">{paramLine}</p>
                   </div>
                   <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                    Export a 1200×630 publication-ready summary card featuring the live trajectory plot, regime verdict, QR code, and author ORCID attribution for manuscripts or posters.
+                    Export a 1200×630 publication-ready summary card featuring the live trajectory plot, regime verdict, QR code, and author ORCID attribution for threads, reports, or posters.
                   </p>
                   <button
                     type="button"

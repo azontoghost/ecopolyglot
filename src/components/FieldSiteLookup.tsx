@@ -531,7 +531,7 @@ export function FieldSiteLookup({ schemaHash }: FieldSiteLookupProps) {
         <div className="w-full h-[1px]" style={{ backgroundColor: EDITORIAL_PALETTE.ruleGold, opacity: 0.65 }} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-7 space-y-2.5 min-w-0">
           <svg
             ref={mapSvgRef}
