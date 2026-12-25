@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Polyglot eco-evolutionary modeling workbench unifying Python, Stata, and R around a canonical Apache Parquet schema.",
   "author": "Samuel Asumadu Sarkodie <asumadusarkodiesamuel@yahoo.com>",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
