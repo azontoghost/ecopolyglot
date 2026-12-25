@@ -1,7 +1,7 @@
 {
   "title": "EcoPolyglot: Cross-Scale Eco-Evolutionary Modeling Workbench",
   "upload_type": "software",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "description": "Interactive cross-scale eco-evolutionary modeling workbench unifying Python (mechanistic ODE integration and empirical harmonization), Stata (quasi-experimental panel local projections and LP-DiD), and R (phylogenetic and spatial hierarchical synthesis) around a schema-locked Apache Parquet data contract.",
   "creators": [
     {

@@ -46,4 +46,4 @@ npm run build  # Production Vite bundle
 }
 ```
 
-See `CITATION.cff` and `LICENSE` (MIT).
+See `CITATION.cff` and `LICENSE` (Dual `AGPL-3.0-or-later` + El99Link Commercial Enterprise License; harmonized datasets under `CC BY-NC 4.0`).
