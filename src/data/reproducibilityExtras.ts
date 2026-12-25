@@ -302,7 +302,7 @@ authors:
     given-names: Samuel Asumadu
     email: asumadusarkodiesamuel@yahoo.com
     orcid: "https://orcid.org/0000-0001-5035-5983"
-    affiliation: "Independent Researcher"
+    affiliation: "El99Link Research and Technologies LTD, Kumasi, Ghana"
 `;
 
 export const EET_AR_GITIGNORE = `data/raw/

@@ -30,7 +30,7 @@ npm run build  # Production Vite bundle
 
 ## Author & Citation
 
-- **Corresponding Author:** Samuel Asumadu Sarkodie (Independent Researcher)
+- **Corresponding Author:** Samuel Asumadu Sarkodie (El99Link Research and Technologies LTD, Kumasi, Ghana)
 - **Email:** `asumadusarkodiesamuel@yahoo.com`
 - **ORCID:** [0000-0001-5035-5983](https://orcid.org/0000-0001-5035-5983)
 - **Zenodo DOI (v1.0.0):** [10.5281/zenodo.25459318](https://doi.org/10.5281/zenodo.25459318) (Concept DOI: [10.5281/zenodo.25459317](https://doi.org/10.5281/zenodo.25459317))

@@ -689,7 +689,7 @@ export async function buildSourceDataZipBlob(opts: {
 
 ## Author & Software Identification
 - **Corresponding Author:** Samuel Asumadu Sarkodie
-- **Affiliation:** Independent Researcher
+- **Affiliation:** El99Link Research and Technologies LTD, Kumasi, Ghana
 - **Email:** asumadusarkodiesamuel@yahoo.com
 - **ORCID:** https://orcid.org/0000-0001-5035-5983
 - **Parquet Schema Contract Fingerprint:** \`${opts.schemaHash}\`
